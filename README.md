@@ -6,7 +6,7 @@
 
 **状态：开发中**
 
-本仓库尚在实现中，不含可运行案例（案例设计见仓库外文档，待实现）、验收结果或基准数据。已实现：总放行仲裁器 `verdict_arbiter`（六态、优先级、规则 A）、`boardproof doctor` 环境检查（要求 `lceda-pro` 编辑器会话已连接，`connected:false` 报 `ENV_NOT_READY`）、`boardproof verify <工程> [--out DIR]` 的 L1（官方 ERC/DRC + BOM 最小门禁，BOM 现货核验未做；2026-12-06 定稿规则：原理图 ERC/DRC 的 warn 级违规不再阻断，改为进入 `conditionals`，总结论最高 `CONDITIONAL`，error / fatalError / 未知类型违规、PCB DRC failed 及空 BOM 仍为阻断）。L2–L8 尚未实现，其中 L7 默认非必需（不列入 `not_run`，仅严格模式下必需；严格模式、`--profile`、`--skip-llm` 参数尚未实现），默认模式下 `verify` 将必需但未执行的 L2–L6、L8（共 6 个）列入 `not_run`，因此当前最高结论仍为 `CONDITIONAL`，不可能出 `VERIFIED`。
+本仓库尚在实现中，目前含案例 1 的重建脚本 `cases/case1_pwr_led/`（不含工程文件本身，原因见该目录 README），不含验收结果或基准数据。已实现：总放行仲裁器 `verdict_arbiter`（六态、优先级、规则 A）、`boardproof doctor` 环境检查（要求 `lceda-pro` 编辑器会话已连接，`connected:false` 报 `ENV_NOT_READY`）、`boardproof verify <工程> [--out DIR]` 的 L1（官方 ERC/DRC + BOM 最小门禁，BOM 现货核验未做；2026-12-06 定稿规则：原理图 ERC/DRC 的 warn 级违规不再阻断，改为进入 `conditionals`，总结论最高 `CONDITIONAL`，error / fatalError / 未知类型违规、PCB DRC failed 及空 BOM 仍为阻断）。L2–L8 尚未实现，其中 L7 默认非必需（不列入 `not_run`，仅严格模式下必需；严格模式、`--profile`、`--skip-llm` 参数尚未实现），默认模式下 `verify` 将必需但未执行的 L2–L6、L8（共 6 个）列入 `not_run`，因此当前最高结论仍为 `CONDITIONAL`，不可能出 `VERIFIED`。证据包 schema_version 2 把阻断原因、灰区项、未执行层分别写入 `blocking_reasons`、`conditionals`、`not_run`。
 
 ## 定位
 
@@ -24,12 +24,12 @@ BoardProof（板证）不是「AI 画板」工具，而是给 AI 或人工生成
 | `UNVERIFIED_CHECKER` | 检查器自证未达标：故障注入/变异击杀率低于配置要求，或要求自证但未产出击杀率时拒发 `VERIFIED`。若同时存在确定性硬伤，一并列出，不隐瞒缺陷。 |
 | `BLOCKED` | 确定性硬伤阻断，禁止打样。例如官方 ERC/DRC 报错、L1 未为 PASS、确定性层 ERROR、制造包缺失、BOM 缺立创编号或关键件缺货、爬电/间隙低于用户提供的阈值、器件应力超过绝对额定上限等。不得被仿真通过或模型好评覆盖。 |
 | `HOLD_FOR_HUMAN_ECO` | 受控修复越界拦截：自动修复请求触及板框冲突、复杂重布线或超出已确认写回边界时，中止写回、保持原工程哈希不变，并给出带坐标与网络名的人工改版清单。 |
-| `CONDITIONAL` | 带条件放行：无硬伤阻断，但仍有待确认事项，例如仿真因缺模型或未收敛而持有、降额落在需签核区间、可选 I²R 超预警、多模型存在未裁决分歧、BOM 未能核验实时库存、未执行语义审查，或必需层尚未执行（`[NOT_RUN]`）。 |
+| `CONDITIONAL` | 带条件放行：无硬伤阻断，但仍有待确认事项，例如仿真因缺模型或未收敛而持有、降额落在需签核区间、可选 I²R 超预警、多模型存在未裁决分歧、BOM 未能核验实时库存、未执行语义审查，或必需层尚未执行（列入证据包 `not_run`）。 |
 | `VERIFIED` | 验证通过：环境就绪，L1（官方 CLI ERC/DRC）为 PASS 且制造包非空，确定性硬门禁与必填仿真断言通过、无确定性层 ERROR，检查器自证达标，且必需但未执行的层列表为空；可进入打样前的人工终审。 |
 
 ## 六态优先级
 
-仲裁器（`src/boardproof/verdict_arbiter.py`）按 `ENV_NOT_READY` > `UNVERIFIED_CHECKER` > `BLOCKED` > `HOLD_FOR_HUMAN_ECO` > `CONDITIONAL` > `VERIFIED` 的严格降序裁定。`BLOCKED` 与 `HOLD_FOR_HUMAN_ECO` 并发时输出 `BLOCKED`，越界 ECO 事项以 `[HUMAN_ECO]` 标注来源并入阻断原因。失败闭合：`VERIFIED` 要求 L1（ERC/DRC）为 PASS；任一确定性层 ERROR 计为阻断。规则 A（必需层未执行）：仲裁器记录「必需但未执行的层」（`Evidence.not_run`），该列表非空时总结论最高为 `CONDITIONAL`，并以 `[NOT_RUN] <层>` 写入原因；有 `BLOCKED` / `HOLD_FOR_HUMAN_ECO` / `UNVERIFIED_CHECKER` / `ENV_NOT_READY` 触发时仍按原优先级裁定，不受它影响（不输出 `NOT_RUN` 原因），因此 `VERIFIED` 还要求「必需但未执行的层列表为空」。大模型意见只能产生灰区项，无法推翻红牌，也不得升为 `BLOCKED`。
+仲裁器（`src/boardproof/verdict_arbiter.py`）按 `ENV_NOT_READY` > `UNVERIFIED_CHECKER` > `BLOCKED` > `HOLD_FOR_HUMAN_ECO` > `CONDITIONAL` > `VERIFIED` 的严格降序裁定。`BLOCKED` 与 `HOLD_FOR_HUMAN_ECO` 并发时输出 `BLOCKED`，越界 ECO 事项以 `[HUMAN_ECO]` 标注来源并入阻断原因。失败闭合：`VERIFIED` 要求 L1（ERC/DRC）为 PASS；任一确定性层 ERROR 计为阻断。规则 A（必需层未执行）：仲裁器记录「必需但未执行的层」（`Evidence.not_run`），该列表非空时总结论最高为 `CONDITIONAL`；未执行层只写入 `Decision.not_run` / 证据包 `not_run`，灰区项只写入 `conditionals`，`Decision.reasons` / 证据包 `blocking_reasons` 只含确定性阻断原因（`CONDITIONAL` 与 `VERIFIED` 时为空），三者在任何结论下都原样输出；有更高优先级结论（`BLOCKED` / `HOLD_FOR_HUMAN_ECO` / `UNVERIFIED_CHECKER` / `ENV_NOT_READY`）触发时仍按原优先级裁定，不受它影响；因此 `VERIFIED` 还要求「必需但未执行的层列表为空」。大模型意见只能产生灰区项，无法推翻红牌，也不得升为 `BLOCKED`。
 
 ## 快速开始
 
@@ -42,6 +42,23 @@ boardproof doctor   # 探测 lceda-pro 与 ngspice，不可用则报 ENV_NOT_REA
 ### 用法
 
 - `boardproof verify <工程路径> [--out DIR]`：工程为 `.eprj2` 单文件或 `.eprj3`（文件夹内的 `xxx.eprj3`，也可直接传该文件夹）；在临时副本上运行，不改动原工程，证据包写入 `<DIR>/<工程名>_<时间戳>/trust_evidence_pack.json`，默认 `DIR` 为 `evidence_out`。退出码暂定：`VERIFIED` 返回 0，其余返回 1（正式数值待定）。
+- `verify` 输出与证据包字段：CLI 第一行输出总结论，之后仅在非空时依次输出 `阻断原因：`、`灰区项：`、`未执行（必需）：` 三段（每项一行 `- 文本`），最后一行输出 `证据包：<路径>`；对应证据包（`schema_version` 2）中，`blocking_reasons` 为确定性阻断原因（`CONDITIONAL` / `VERIFIED` 时为空），`conditionals` 为灰区项，`not_run` 为必需但未执行的层（不带前缀）。实测示例片段：
+
+  ```json
+  {
+    "verdict": "CONDITIONAL",
+    "blocking_reasons": [],
+    "conditionals": [],
+    "not_run": [
+      "L2 ngspice 仿真",
+      "L3 降额",
+      "L4 爬电/电气间隙",
+      "L5 I²R 估算",
+      "L6 变异击杀率",
+      "L8 追溯证书"
+    ]
+  }
+  ```
 - 运行需要 `lceda-pro`（嘉立创EDA专业版 CLI）；`ngspice` 供后续 L2 使用。
 
 ### 复现环境（lceda-pro，Linux x64）

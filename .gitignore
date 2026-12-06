@@ -55,3 +55,9 @@ cython_debug/
 external_models/
 tmp_sandbox/
 *.raw
+
+# 案例重建产物与本机会话
+cases/*/out/
+evidence_out/
+sess*.txt
+open*.txt
