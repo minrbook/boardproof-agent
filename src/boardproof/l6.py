@@ -14,17 +14,20 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
+from shapely.geometry.base import BaseGeometry
+from shapely.ops import nearest_points, unary_union
 
 from boardproof import l1, l2, l3, l4
 
 VALID_LAYERS: tuple[str, ...] = ("L1", "L2", "L3", "L4")
 VALID_CATEGORIES: frozenset[str] = frozenset(
-    {"net_open", "net_move", "attr_set", "bom_clear_lcsc"}
+    {"net_open", "net_move", "attr_set", "bom_clear_lcsc", "clearance_shrink"}
 )
 
 SCOPE_NOTE = (
     "变异仅在内存中对采集到的原始数据施加并重跑 L1–L4 判定："
     "L1 只重判采集结果（BOM、ERC/DRC 摘要），不重跑官方 ERC/DRC；"
+    "clearance_shrink 在内存中平移 PCB 几何；"
     "未修改真实工程，「改真实工程并用 lceda-pro 重跑」暂缓。"
 )
 
@@ -39,6 +42,15 @@ class L6Result:
     min_kill_rate: float | None  # spec 中读到的门限；ERROR 时可为 None
     kill_rate: float | None
     details: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class _ApplyOutcome:
+    """单条变异施加结果：已施加、运行时不适用或无法施加（无效）。"""
+
+    status: Literal["APPLIED", "NOT_APPLICABLE", "INVALID"]
+    reason: str | None = None
+    evidence: dict[str, Any] | None = None
 
 
 def _is_non_empty_str(value: Any) -> bool:
@@ -87,7 +99,12 @@ def _build_details(
 
 
 def _validate_target(
-    mutant_id: str, category: str, target: Any
+    mutant_id: str,
+    category: str,
+    target: Any,
+    *,
+    l4_spec: l4._ParsedSpec | None = None,
+    l4_spec_errors: list[str] | None = None,
 ) -> tuple[dict[str, Any] | None, str | None]:
     if not isinstance(target, dict):
         return None, f"[L6] 变异 {mutant_id} 缺少或非法 target（必须为映射）"
@@ -101,6 +118,8 @@ def _validate_target(
         required_non_empty = ("designator", "attr")
     elif category == "bom_clear_lcsc":
         required_non_empty = ("designator",)
+    elif category == "clearance_shrink":
+        required_non_empty = ("group_a", "group_b")
     else:
         return None, f"[L6] 变异 {mutant_id} 使用了不支持的 category：{category!r}"
 
@@ -117,6 +136,54 @@ def _validate_target(
                 None,
                 f"[L6] 变异 {mutant_id}（attr_set）的 target 缺少字段或类型错误：value",
             )
+
+    if category == "clearance_shrink":
+        to_mm_raw = target.get("to_mm")
+        if "to_mm" not in target or not l4._is_positive_finite(to_mm_raw):
+            return (
+                None,
+                f"[L6] 变异 {mutant_id}（clearance_shrink）的 target.to_mm 必须为正有限数：{to_mm_raw!r}",
+            )
+        if l4_spec is None:
+            detail = (
+                f"（{'；'.join(l4_spec_errors)}）"
+                if l4_spec_errors
+                else "（缺少有效的 l4 配置段）"
+            )
+            return (
+                None,
+                f"[L6] 变异 {mutant_id}（clearance_shrink）依赖 spec l4 配置，但 l4 无效{detail}",
+            )
+        group_a = target["group_a"]
+        group_b = target["group_b"]
+        if group_a not in l4_spec.groups:
+            return (
+                None,
+                f"[L6] 变异 {mutant_id}（clearance_shrink）的 target.group_a 不在 spec l4.groups 中：{group_a!r}",
+            )
+        if group_b not in l4_spec.groups:
+            return (
+                None,
+                f"[L6] 变异 {mutant_id}（clearance_shrink）的 target.group_b 不在 spec l4.groups 中：{group_b!r}",
+            )
+        if group_a == group_b:
+            return (
+                None,
+                f"[L6] 变异 {mutant_id}（clearance_shrink）的 target.group_a 与 group_b 不能相同：{group_a!r}",
+            )
+        pair_exists = any(
+            (rule.group_a == group_a and rule.group_b == group_b)
+            or (rule.group_a == group_b and rule.group_b == group_a)
+            for rule in l4_spec.pairs
+        )
+        if not pair_exists:
+            return (
+                None,
+                f"[L6] 变异 {mutant_id}（clearance_shrink）的电压组对 ({group_a}, {group_b}) 不在 spec l4.pairs 中",
+            )
+        validated = copy.deepcopy(target)
+        validated["to_mm"] = float(to_mm_raw)
+        return validated, None
 
     return copy.deepcopy(target), None
 
@@ -240,6 +307,9 @@ def _load_and_validate_spec(
 
     seen_ids: set[str] = set()
     parsed_mutants: list[dict[str, Any]] = []
+    l4_spec_loaded = False
+    l4_spec: l4._ParsedSpec | None = None
+    l4_spec_errors: list[str] = []
     for idx, entry in enumerate(raw_mutants):
         if not isinstance(entry, dict):
             return (
@@ -330,8 +400,16 @@ def _load_and_validate_spec(
                 f"[L6] 变异 {mutant_id} 的 category 不支持：{category!r}",
             )
 
+        if category == "clearance_shrink" and not l4_spec_loaded:
+            l4_spec, _, _, l4_spec_errors = l4._load_spec(resolved)
+            l4_spec_loaded = True
+
         validated_target, target_err = _validate_target(
-            mutant_id, category, entry.get("target")
+            mutant_id,
+            category,
+            entry.get("target"),
+            l4_spec=l4_spec,
+            l4_spec_errors=l4_spec_errors,
         )
         if target_err is not None:
             return None, resolved, spec_sha256, note, target_err
@@ -348,7 +426,11 @@ def _load_and_validate_spec(
         )
 
     return (
-        {"min_kill_rate": min_kill_rate, "mutants": parsed_mutants},
+        {
+            "min_kill_rate": min_kill_rate,
+            "mutants": parsed_mutants,
+            "l4_spec": l4_spec,
+        },
         resolved,
         spec_sha256,
         note,
@@ -558,18 +640,331 @@ def _apply_bom_clear_lcsc(raw_copy: dict[str, Any], target: dict[str, Any]) -> s
     return None
 
 
-def _apply_mutant(raw_copy: dict[str, Any], mutant: dict[str, Any]) -> str | None:
+def _collect_pcb_group_copper(
+    pcb: dict[str, Any],
+    pcb_name: str,
+    group_a_nets: frozenset[str],
+    group_b_nets: frozenset[str],
+) -> tuple[dict[str, Any] | None, str | None]:
+    """复用 L4 几何构造逻辑解析单块 PCB 上两电压组的铜图元与最小电气间隙。"""
+    errors: list[str] = []
+    pads = l4._extract_primitive_list(pcb, "pads", pcb_name, errors)
+    lines = l4._extract_primitive_list(pcb, "lines", pcb_name, errors)
+    vias = l4._extract_primitive_list(pcb, "vias", pcb_name, errors)
+    if errors:
+        return None, "；".join(errors)
+
+    layer_geoms_a: dict[int, list[BaseGeometry]] = {
+        l4.TOP_COPPER_LAYER: [],
+        l4.BOTTOM_COPPER_LAYER: [],
+    }
+    layer_geoms_b: dict[int, list[BaseGeometry]] = {
+        l4.TOP_COPPER_LAYER: [],
+        l4.BOTTOM_COPPER_LAYER: [],
+    }
+    group_b_pads: list[dict[str, Any]] = []
+    group_b_lines: list[dict[str, Any]] = []
+    group_b_vias: list[dict[str, Any]] = []
+    group_b_present_nets: set[str] = set()
+    unsupported_counts: dict[str, int] = {}
+
+    for idx, pad in enumerate(pads):
+        if not isinstance(pad, dict):
+            return None, f"PCB「{pcb_name}」焊盘[{idx}] 不是有效对象"
+        geom, target_layers, net, err = l4._build_pad_geometry(
+            pad, pcb_name, idx, unsupported_counts
+        )
+        if err is not None:
+            return None, err
+        if geom is None or net is None:
+            continue
+        if net in group_a_nets:
+            for lyr in target_layers:
+                layer_geoms_a[lyr].append(geom)
+        elif net in group_b_nets:
+            group_b_pads.append(pad)
+            group_b_present_nets.add(net)
+            for lyr in target_layers:
+                layer_geoms_b[lyr].append(geom)
+
+    for idx, line in enumerate(lines):
+        if not isinstance(line, dict):
+            return None, f"PCB「{pcb_name}」走线[{idx}] 不是有效对象"
+        geom, target_layers, net, err = l4._build_line_geometry(
+            line, pcb_name, idx, unsupported_counts
+        )
+        if err is not None:
+            return None, err
+        if geom is None or net is None:
+            continue
+        if net in group_a_nets:
+            for lyr in target_layers:
+                layer_geoms_a[lyr].append(geom)
+        elif net in group_b_nets:
+            group_b_lines.append(line)
+            group_b_present_nets.add(net)
+            for lyr in target_layers:
+                layer_geoms_b[lyr].append(geom)
+
+    for idx, via in enumerate(vias):
+        if not isinstance(via, dict):
+            return None, f"PCB「{pcb_name}」过孔[{idx}] 不是有效对象"
+        geom, target_layers, net, err = l4._build_via_geometry(
+            via, pcb_name, idx, unsupported_counts
+        )
+        if err is not None:
+            return None, err
+        if geom is None or net is None:
+            continue
+        if net in group_a_nets:
+            for lyr in target_layers:
+                layer_geoms_a[lyr].append(geom)
+        elif net in group_b_nets:
+            group_b_vias.append(via)
+            group_b_present_nets.add(net)
+            for lyr in target_layers:
+                layer_geoms_b[lyr].append(geom)
+
+    if unsupported_counts:
+        summary_text = "、".join(
+            f"{kind}×{count}" for kind, count in unsupported_counts.items()
+        )
+        return None, f"PCB「{pcb_name}」存在暂不支持的铜层图元：{summary_text}"
+
+    best_d: float | None = None
+    best_pa: tuple[float, float] | None = None
+    best_pb: tuple[float, float] | None = None
+    best_layer: int | None = None
+
+    for layer in (l4.TOP_COPPER_LAYER, l4.BOTTOM_COPPER_LAYER):
+        geoms_a = layer_geoms_a[layer]
+        geoms_b = layer_geoms_b[layer]
+        if not geoms_a or not geoms_b:
+            continue
+        union_a = unary_union(geoms_a)
+        union_b = unary_union(geoms_b)
+        dist_val = float(union_a.distance(union_b))
+        pa_pt, pb_pt = nearest_points(union_a, union_b)
+        pa_xy = (float(pa_pt.x), float(pa_pt.y))
+        pb_xy = (float(pb_pt.x), float(pb_pt.y))
+        if best_d is None or dist_val < best_d:
+            best_d = dist_val
+            best_pa = pa_xy
+            best_pb = pb_xy
+            best_layer = layer
+
+    return (
+        {
+            "pcb_name": pcb_name,
+            "d_mm": best_d,
+            "pa_xy": best_pa,
+            "pb_xy": best_pb,
+            "layer": best_layer,
+            "group_b_pads": group_b_pads,
+            "group_b_lines": group_b_lines,
+            "group_b_vias": group_b_vias,
+            "group_b_nets": group_b_present_nets,
+        },
+        None,
+    )
+
+
+def _apply_clearance_shrink(
+    raw_copy: dict[str, Any],
+    target: dict[str, Any],
+    l4_spec: l4._ParsedSpec | None,
+) -> _ApplyOutcome:
+    pcb_geometry = raw_copy.get("pcb_geometry")
+    if not isinstance(pcb_geometry, list) or len(pcb_geometry) == 0:
+        return _ApplyOutcome(status="INVALID", reason="原始数据缺少有效的 pcb_geometry")
+    if l4_spec is None:
+        return _ApplyOutcome(status="INVALID", reason="缺少解析后的 l4 规格配置")
+
+    group_a = target["group_a"]
+    group_b = target["group_b"]
+    to_mm = float(target["to_mm"])
+    group_a_nets = frozenset(l4_spec.groups[group_a])
+    group_b_nets = frozenset(l4_spec.groups[group_b])
+
+    pcb_infos: list[dict[str, Any]] = []
+    for pcb_idx, pcb in enumerate(pcb_geometry):
+        if not isinstance(pcb, dict):
+            return _ApplyOutcome(
+                status="INVALID", reason=f"pcb_geometry[{pcb_idx}] 不是有效对象"
+            )
+        pcb_name = str(pcb.get("name") or f"PCB#{pcb_idx + 1}")
+        info, err = _collect_pcb_group_copper(
+            pcb, pcb_name, group_a_nets, group_b_nets
+        )
+        if err is not None or info is None:
+            return _ApplyOutcome(
+                status="INVALID", reason=err or f"解析 PCB「{pcb_name}」几何失败"
+            )
+        pcb_infos.append(info)
+
+    measurable = [info for info in pcb_infos if info["d_mm"] is not None]
+    if not measurable:
+        return _ApplyOutcome(
+            status="NOT_APPLICABLE",
+            reason=f"组 {group_a}–{group_b} 在所有 PCB 上均无同层共面铜皮，无法缩小间隙",
+            evidence={
+                "d_before_mm": None,
+                "to_mm": to_mm,
+                "shift_mm": 0.0,
+                "direction": None,
+                "shifted_nets": [],
+                "shifted_primitive_count": 0,
+                "shifted_primitives_by_type": {"pads": 0, "lines": 0, "vias": 0},
+                "pcbs": [],
+            },
+        )
+
+    worst_info = min(measurable, key=lambda item: float(item["d_mm"]))
+    min_d = float(worst_info["d_mm"])
+    if min_d <= to_mm + l4._COMPARE_TOL_MM:
+        pcbs_na = [
+            {
+                "pcb": info["pcb_name"],
+                "layer": info["layer"],
+                "d_before_mm": round(float(info["d_mm"]), 6),
+                "to_mm": to_mm,
+                "shift_mm": 0.0,
+                "direction": None,
+                "pa_mm": l4._round_pt(info["pa_xy"]),
+                "pb_mm": l4._round_pt(info["pb_xy"]),
+                "shifted_nets": [],
+                "shifted_primitive_count": 0,
+                "shifted_primitives_by_type": {"pads": 0, "lines": 0, "vias": 0},
+            }
+            for info in measurable
+        ]
+        return _ApplyOutcome(
+            status="NOT_APPLICABLE",
+            reason=(
+                f"组 {group_a}–{group_b} 实测最小电气间隙 {min_d:.4f} mm "
+                f"已不大于目标 {to_mm:.4f} mm，无需缩小"
+            ),
+            evidence={
+                "d_before_mm": round(min_d, 6),
+                "to_mm": to_mm,
+                "shift_mm": 0.0,
+                "direction": None,
+                "shifted_nets": [],
+                "shifted_primitive_count": 0,
+                "shifted_primitives_by_type": {"pads": 0, "lines": 0, "vias": 0},
+                "pcbs": pcbs_na,
+            },
+        )
+
+    pcbs_evidence: list[dict[str, Any]] = []
+    all_shifted_nets: set[str] = set()
+    total_pads = 0
+    total_lines = 0
+    total_vias = 0
+
+    for info in measurable:
+        d_pcb = float(info["d_mm"])
+        pa_xy: tuple[float, float] = info["pa_xy"]
+        pb_xy: tuple[float, float] = info["pb_xy"]
+        vx = pa_xy[0] - pb_xy[0]
+        vy = pa_xy[1] - pb_xy[1]
+        vec_len = math.hypot(vx, vy)
+        if vec_len <= 0.0 or not math.isfinite(vec_len):
+            return _ApplyOutcome(
+                status="INVALID",
+                reason=f"PCB「{info['pcb_name']}」最近点距离异常，无法计算平移方向向量",
+            )
+        ux = vx / vec_len
+        uy = vy / vec_len
+        shift_mm = d_pcb - to_mm
+        dx_mil = (ux * shift_mm) / l4.MIL_TO_MM
+        dy_mil = (uy * shift_mm) / l4.MIL_TO_MM
+
+        for pad in info["group_b_pads"]:
+            pad["x"] = float(pad["x"]) + dx_mil
+            pad["y"] = float(pad["y"]) + dy_mil
+        for line in info["group_b_lines"]:
+            line["startX"] = float(line["startX"]) + dx_mil
+            line["startY"] = float(line["startY"]) + dy_mil
+            line["endX"] = float(line["endX"]) + dx_mil
+            line["endY"] = float(line["endY"]) + dy_mil
+        for via in info["group_b_vias"]:
+            via["x"] = float(via["x"]) + dx_mil
+            via["y"] = float(via["y"]) + dy_mil
+
+        pcb_pads_cnt = len(info["group_b_pads"])
+        pcb_lines_cnt = len(info["group_b_lines"])
+        pcb_vias_cnt = len(info["group_b_vias"])
+        pcb_prim_cnt = pcb_pads_cnt + pcb_lines_cnt + pcb_vias_cnt
+        pcb_nets = sorted(info["group_b_nets"])
+
+        all_shifted_nets.update(pcb_nets)
+        total_pads += pcb_pads_cnt
+        total_lines += pcb_lines_cnt
+        total_vias += pcb_vias_cnt
+
+        pcbs_evidence.append(
+            {
+                "pcb": info["pcb_name"],
+                "layer": info["layer"],
+                "d_before_mm": round(d_pcb, 6),
+                "to_mm": to_mm,
+                "shift_mm": round(shift_mm, 6),
+                "direction": [round(ux, 6), round(uy, 6)],
+                "pa_mm": l4._round_pt(pa_xy),
+                "pb_mm": l4._round_pt(pb_xy),
+                "shifted_nets": pcb_nets,
+                "shifted_primitive_count": pcb_prim_cnt,
+                "shifted_primitives_by_type": {
+                    "pads": pcb_pads_cnt,
+                    "lines": pcb_lines_cnt,
+                    "vias": pcb_vias_cnt,
+                },
+            }
+        )
+
+    primary_ev = min(pcbs_evidence, key=lambda item: float(item["d_before_mm"]))
+    evidence = {
+        "d_before_mm": primary_ev["d_before_mm"],
+        "to_mm": to_mm,
+        "shift_mm": primary_ev["shift_mm"],
+        "direction": list(primary_ev["direction"]),
+        "shifted_nets": sorted(all_shifted_nets),
+        "shifted_primitive_count": total_pads + total_lines + total_vias,
+        "shifted_primitives_by_type": {
+            "pads": total_pads,
+            "lines": total_lines,
+            "vias": total_vias,
+        },
+        "pcbs": pcbs_evidence,
+    }
+    return _ApplyOutcome(status="APPLIED", evidence=evidence)
+
+
+def _apply_mutant(
+    raw_copy: dict[str, Any],
+    mutant: dict[str, Any],
+    *,
+    l4_spec: l4._ParsedSpec | None = None,
+) -> _ApplyOutcome:
     category = mutant["category"]
     target = mutant["target"]
     if category == "net_open":
-        return _apply_net_open(raw_copy, mutant["id"], target)
-    if category == "net_move":
-        return _apply_net_move(raw_copy, target)
-    if category == "attr_set":
-        return _apply_attr_set(raw_copy, target)
-    if category == "bom_clear_lcsc":
-        return _apply_bom_clear_lcsc(raw_copy, target)
-    return f"不支持的变异类型：{category}"
+        err = _apply_net_open(raw_copy, mutant["id"], target)
+    elif category == "net_move":
+        err = _apply_net_move(raw_copy, target)
+    elif category == "attr_set":
+        err = _apply_attr_set(raw_copy, target)
+    elif category == "bom_clear_lcsc":
+        err = _apply_bom_clear_lcsc(raw_copy, target)
+    elif category == "clearance_shrink":
+        return _apply_clearance_shrink(raw_copy, target, l4_spec)
+    else:
+        return _ApplyOutcome(status="INVALID", reason=f"不支持的变异类型：{category}")
+
+    if err is not None:
+        return _ApplyOutcome(status="INVALID", reason=err)
+    return _ApplyOutcome(status="APPLIED")
 
 
 def _run_layers(
@@ -719,6 +1114,7 @@ def _execute_l6(
 
     mutant_records: list[dict[str, Any]] = []
     conditionals: list[str] = []
+    l4_spec: l4._ParsedSpec | None = cfg.get("l4_spec")
 
     for mutant in cfg["mutants"]:
         mid = mutant["id"]
@@ -743,13 +1139,35 @@ def _execute_l6(
                     "layers": None,
                     "not_applicable_reason": na_reason,
                     "invalid_reason": None,
+                    "evidence": None,
                 }
             )
             continue
 
         mutated_raw = copy.deepcopy(raw)
-        invalid_reason = _apply_mutant(mutated_raw, mutant)
-        if invalid_reason is not None:
+        outcome = _apply_mutant(mutated_raw, mutant, l4_spec=l4_spec)
+        if outcome.status == "NOT_APPLICABLE":
+            mutant_records.append(
+                {
+                    "id": mid,
+                    "category": category,
+                    "summary": summary,
+                    "expected_layer": expected_layer,
+                    "target": copy.deepcopy(target),
+                    "status": "NOT_APPLICABLE",
+                    "killed": False,
+                    "caught_by": [],
+                    "caught_by_layer_error_only": False,
+                    "layers": None,
+                    "not_applicable_reason": outcome.reason,
+                    "invalid_reason": None,
+                    "evidence": outcome.evidence,
+                }
+            )
+            continue
+
+        if outcome.status == "INVALID":
+            invalid_reason = outcome.reason or "变异无法施加"
             conditionals.append(
                 f"[L6] 变异 {mid} 无法施加：{invalid_reason}（不计入击杀率分母）"
             )
@@ -767,6 +1185,7 @@ def _execute_l6(
                     "layers": None,
                     "not_applicable_reason": None,
                     "invalid_reason": invalid_reason,
+                    "evidence": outcome.evidence,
                 }
             )
             continue
@@ -791,6 +1210,7 @@ def _execute_l6(
                 "layers": mutant_layers,
                 "not_applicable_reason": None,
                 "invalid_reason": None,
+                "evidence": outcome.evidence,
             }
         )
 
