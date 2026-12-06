@@ -942,10 +942,11 @@ def _build_netlist(
     if first_ldo_params is not None:
         init_vset, init_vdrop = first_ldo_params
         subckt_lines = [
-            f".subckt IDEAL_LDO in out gnd vset={init_vset:.12g} vdrop={init_vdrop:.12g}",
-            "Bout outi gnd V = min(vset, V(in,gnd) - vdrop)",
+            # 参考端口不能命名为 gnd：ngspice 把 gnd 视为全局地（节点 0），会使 U1 地脚的实际连接被忽略
+            f".subckt IDEAL_LDO in out ref vset={init_vset:.12g} vdrop={init_vdrop:.12g}",
+            "Bout outi ref V = min(vset, V(in,ref) - vdrop)",
             "Vsense outi out DC 0",
-            "Bin in gnd I = I(Vsense)",
+            "Bin in ref I = I(Vsense)",
             ".ends",
         ]
 

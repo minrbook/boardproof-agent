@@ -308,6 +308,29 @@ def test_l2_r1_to_5v_overcurrent_fails_current_assertion(tmp_path: Path):
     assert i_d1_5v["op_a"] == pytest.approx(3.0e-3, rel=0.05)
 
 
+def test_l2_ldo_ground_pin_miswired_is_detected(tmp_path: Path):
+    """U1 地脚（ADJ/GND）误接 LED_A：参考端口不再被 ngspice 当作全局地，Vin=5.0V 时 3V3 抬高到约 3.7V，V_3V3 FAIL。"""
+    spec_path = _write_spec(tmp_path)
+    bad_enet = copy.deepcopy(CASE1_ENET)
+    bad_enet["components"]["gge3"]["pinInfoMap"]["1"]["net"] = "LED_A"
+
+    res = l2.run(json.dumps(bad_enet, ensure_ascii=False), spec_path)
+
+    assert res.status == "FAIL"
+    assert ".subckt IDEAL_LDO in out ref" in res.details["netlist"]
+    assert any("V_3V3" in r for r in res.reasons)
+    # 输出 = V(LED_A) + min(3.3, Vin − V(LED_A) − 1.3)：4.75V 时约 3.45V 仍在 ±5% 内，5.0V 起越限
+    v3 = {
+        pt["vin_v"]: {item["id"]: item for item in pt["assertions"]}["V_3V3"]
+        for pt in res.details["points"]
+    }
+    assert v3[4.75]["op_v"] == pytest.approx(3.45, abs=0.02)
+    assert v3[4.75]["pass"] is True
+    assert v3[5.0]["op_v"] == pytest.approx(3.7, abs=0.02)
+    assert v3[5.0]["pass"] is False
+    assert v3[5.25]["pass"] is False
+
+
 def test_l2_current_assertion_nonexistent_element_is_error(tmp_path: Path):
     spec = _case1_spec_dict()
     spec["l2"]["assertions"][1]["element"] = "D99"
