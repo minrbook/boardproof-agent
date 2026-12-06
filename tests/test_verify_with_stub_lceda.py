@@ -15,6 +15,7 @@ import pytest
 from boardproof.cli import main
 from boardproof.verdict_arbiter import Verdict
 from boardproof.verify import (
+    L1_LAYER_LABEL,
     UNIMPLEMENTED_LAYERS,
     project_hash,
     resolve_project,
@@ -23,6 +24,12 @@ from boardproof.verify import (
 
 DEFAULT_BOM_HEADER = ("No.", "Designator", "Quantity", "Footprint", "Supplier Part")
 DEFAULT_BOM_ROWS = (("1", "R1", "1", "R0603", "C25804"),)
+
+CLI_SECTIONS: tuple[tuple[str, str], ...] = (
+    ("阻断原因：", "blocking_reasons"),
+    ("灰区项：", "conditionals"),
+    ("未执行（必需）：", "not_run"),
+)
 
 STUB_LCEDA_BODY = r'''
 # 这是测试替身（test double），按预设脚本返回固定 JSON，用于验证 BoardProof 自身的判定与清理逻辑；不是真实 lceda-pro 的运行结果，也不代表任何工程已通过验证。
@@ -162,6 +169,47 @@ def assert_call_sequence(calls_log: Path) -> list[str]:
     return lines
 
 
+def assert_pack_v2_semantics(pack: dict[str, Any]) -> None:
+    """校验证据包 schema_version=2、顶层字段顺序及无 [NOT_RUN] 前缀。"""
+    assert pack["schema_version"] == 2
+    keys = list(pack.keys())
+    verdict_idx = keys.index("verdict")
+    assert keys[verdict_idx : verdict_idx + 5] == [
+        "verdict",
+        "blocking_reasons",
+        "conditionals",
+        "not_run",
+        "note",
+    ]
+    for field_name in ("blocking_reasons", "conditionals", "not_run"):
+        assert isinstance(pack[field_name], list)
+        assert all("[NOT_RUN]" not in item for item in pack[field_name])
+
+
+def parse_cli_verify_output(output: str) -> tuple[str, dict[str, list[str]], Path]:
+    """解析 `boardproof verify` 标准输出，返回 (verdict, 分段条目映射, 证据包路径)。"""
+    lines = output.splitlines()
+    assert len(lines) >= 2
+    verdict = lines[0]
+    assert lines[-1].startswith("证据包：")
+    pack_path = Path(lines[-1].removeprefix("证据包："))
+
+    valid_titles = {title for title, _ in CLI_SECTIONS}
+    sections: dict[str, list[str]] = {}
+    current_title: str | None = None
+    for line in lines[1:-1]:
+        if line in valid_titles:
+            assert line not in sections
+            current_title = line
+            sections[current_title] = []
+        else:
+            assert current_title is not None
+            assert line.startswith("- ")
+            sections[current_title].append(line.removeprefix("- "))
+
+    return verdict, sections, pack_path
+
+
 @pytest.mark.parametrize("project_kind", ["eprj2", "eprj3_dir"])
 def test_verify_l1_pass_is_conditional_with_unimplemented_layers(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, project_kind: str
@@ -172,17 +220,21 @@ def test_verify_l1_pass_is_conditional_with_unimplemented_layers(
     decision, pack_path = run_verify(target, tmp_path / "out")
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
 
-    expected_not_run = [f"[NOT_RUN] {code} {name}" for code, name in UNIMPLEMENTED_LAYERS]
+    expected_not_run = [f"{code} {name}" for code, name in UNIMPLEMENTED_LAYERS]
     assert [code for code, _ in UNIMPLEMENTED_LAYERS] == ["L2", "L3", "L4", "L5", "L6", "L8"]
     assert len(expected_not_run) == 6
     assert decision.verdict is Verdict.CONDITIONAL
-    assert decision.reasons == expected_not_run
-    assert sum(1 for r in decision.reasons if r.startswith("[NOT_RUN]")) == 6
-    assert all("L7" not in reason for reason in decision.reasons)
-    assert "[NOT_RUN] L2 ngspice 仿真" in decision.reasons
+    assert decision.reasons == []
+    assert decision.conditionals == []
+    assert decision.not_run == expected_not_run
+    assert all("L7" not in item for item in decision.not_run)
+    assert "L2 ngspice 仿真" in decision.not_run
 
+    assert_pack_v2_semantics(pack)
     assert pack["verdict"] == "CONDITIONAL"
-    assert pack["blocking_reasons"] == expected_not_run
+    assert pack["blocking_reasons"] == []
+    assert pack["conditionals"] == []
+    assert pack["not_run"] == expected_not_run
     assert pack["layers"]["L1"]["status"] == "PASS"
     assert pack["layers"]["L1"]["conditionals"] == []
     assert pack["layers"]["L1"]["cleanup"] == {"session_close": "ok", "stop": "ok"}
@@ -218,18 +270,21 @@ def test_verify_l1_warn_only_is_conditional(
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
 
     expected_warn = "[L1] 原理图「Sch1/P1」存在 1 条 ERC/DRC 警告（FloatingPin(warn)）"
-    expected_not_run = [f"[NOT_RUN] {code} {name}" for code, name in UNIMPLEMENTED_LAYERS]
+    expected_not_run = [f"{code} {name}" for code, name in UNIMPLEMENTED_LAYERS]
 
     assert decision.verdict is Verdict.CONDITIONAL
-    assert decision.reasons == [expected_warn, *expected_not_run]
-    assert sum(1 for r in decision.reasons if r.startswith("[NOT_RUN]")) == 6
-    assert all("L7" not in reason for reason in decision.reasons)
+    assert decision.reasons == []
+    assert decision.conditionals == [expected_warn]
+    assert decision.not_run == expected_not_run
+    assert all("L7" not in item for item in decision.not_run)
 
+    assert_pack_v2_semantics(pack)
     assert pack["verdict"] == "CONDITIONAL"
-    assert pack["blocking_reasons"] == decision.reasons
+    assert pack["blocking_reasons"] == []
+    assert pack["conditionals"] == pack["layers"]["L1"]["conditionals"] == [expected_warn]
+    assert pack["not_run"] == expected_not_run
     assert pack["layers"]["L1"]["status"] == "WARN"
     assert pack["layers"]["L1"]["reasons"] == []
-    assert pack["layers"]["L1"]["conditionals"] == [expected_warn]
     assert pack["layers"]["L1"]["summary"]["schematic_violations"] == 0
     assert pack["layers"]["L1"]["summary"]["schematic_warnings"] == 1
     assert pack["layers"]["L7"]["required"] is False
@@ -304,15 +359,24 @@ def test_verify_blocked_scenarios_and_always_cleanup(
 
     decision, pack_path = run_verify(proj, tmp_path / "out")
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
+    expected_not_run = [f"{code} {name}" for code, name in UNIMPLEMENTED_LAYERS]
 
     assert decision.verdict is Verdict.BLOCKED
+    assert decision.reasons
+    assert decision.conditionals == []
+    assert decision.not_run == expected_not_run
+    assert len(decision.not_run) == 6
+    assert any("[L1]" in reason for reason in decision.reasons)
+    assert any(expected_substr in reason for reason in decision.reasons)
+
+    assert_pack_v2_semantics(pack)
     assert pack["verdict"] == "BLOCKED"
     assert pack["layers"]["L1"]["status"] == expected_l1_status
     assert pack["layers"]["L1"]["conditionals"] == []
-    assert any("[L1]" in reason for reason in decision.reasons)
-    assert any(expected_substr in reason for reason in decision.reasons)
-    assert all("[NOT_RUN]" not in reason for reason in decision.reasons)
     assert pack["blocking_reasons"] == decision.reasons
+    assert pack["conditionals"] == []
+    assert pack["not_run"] == expected_not_run
+    assert len(pack["not_run"]) == 6
     assert pack["project"]["unchanged"] is True
 
     assert_call_sequence(calls_log)
@@ -326,9 +390,25 @@ def test_verify_without_lceda_in_path_is_env_not_ready(
 
     decision, pack_path = run_verify(proj, tmp_path / "out")
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
+    expected_not_run = [
+        L1_LAYER_LABEL,
+        *(f"{code} {name}" for code, name in UNIMPLEMENTED_LAYERS),
+    ]
 
     assert decision.verdict is Verdict.ENV_NOT_READY
+    assert decision.reasons
+    assert decision.conditionals == []
+    assert decision.not_run == expected_not_run
+    assert decision.not_run[0] == "L1 官方 ERC/DRC"
+    assert len(decision.not_run) == 7
+
+    assert_pack_v2_semantics(pack)
     assert pack["verdict"] == "ENV_NOT_READY"
+    assert pack["blocking_reasons"] == decision.reasons
+    assert pack["conditionals"] == []
+    assert pack["not_run"] == expected_not_run
+    assert pack["not_run"][0] == "L1 官方 ERC/DRC"
+    assert len(pack["not_run"]) == 7
     assert pack["layers"]["L1"]["status"] == "NOT_RUN"
     assert pack["project"]["unchanged"] is True
     assert not (tmp_path / "calls.log").exists()
@@ -377,6 +457,7 @@ def test_verify_protects_original_project_from_mutation(
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
 
     assert decision.verdict is Verdict.CONDITIONAL
+    assert_pack_v2_semantics(pack)
     assert (tmp_path / "opened_path.txt").read_text(encoding="utf-8") != str(proj.resolve())
     assert int((tmp_path / "mutated_size.txt").read_text(encoding="utf-8")) > len(orig_bytes)
     assert proj.read_bytes() == orig_bytes
@@ -400,6 +481,87 @@ def test_cli_verify_conditional_exits_with_code_1(
 
     assert exc.value.code == 1
     out = capsys.readouterr().out
-    assert "CONDITIONAL" in out
-    assert "证据包：" in out
-    assert len(list(out_dir.glob("*/trust_evidence_pack.json"))) == 1
+    verdict, sections, pack_path = parse_cli_verify_output(out)
+    pack_files = list(out_dir.glob("*/trust_evidence_pack.json"))
+    assert len(pack_files) == 1
+    assert pack_path == pack_files[0].resolve()
+
+    pack = json.loads(pack_path.read_text(encoding="utf-8"))
+    assert_pack_v2_semantics(pack)
+    assert verdict == "CONDITIONAL"
+    assert list(sections.keys()) == ["未执行（必需）："]
+    assert "阻断原因：" not in sections
+    assert "灰区项：" not in sections
+    assert sections["未执行（必需）："] == pack["not_run"]
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected_verdict", "expected_titles"),
+    [
+        pytest.param(
+            make_raw(),
+            "CONDITIONAL",
+            ["未执行（必需）："],
+            id="conditional_l1_pass",
+        ),
+        pytest.param(
+            make_raw(
+                schematics=[
+                    {
+                        "name": "Sch1",
+                        "page": "P1",
+                        "violations": [{"rule": "FloatingPin", "type": "warn"}],
+                    }
+                ]
+            ),
+            "CONDITIONAL",
+            ["灰区项：", "未执行（必需）："],
+            id="conditional_l1_warn",
+        ),
+        pytest.param(
+            make_raw(
+                schematics=[
+                    {
+                        "name": "Sch1",
+                        "page": "P1",
+                        "violations": [{"rule": "FloatingPin", "type": "error"}],
+                    }
+                ]
+            ),
+            "BLOCKED",
+            ["阻断原因：", "未执行（必需）："],
+            id="blocked_l1_fail",
+        ),
+    ],
+)
+def test_cli_verify_output_matches_evidence_pack_sections(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    raw: dict[str, Any],
+    expected_verdict: str,
+    expected_titles: list[str],
+):
+    install_stub_lceda(tmp_path, monkeypatch, raw=raw)
+    proj = make_eprj2(tmp_path)
+    out_dir = tmp_path / "cli_out"
+
+    with pytest.raises(SystemExit) as exc:
+        main(["verify", str(proj), "--out", str(out_dir)])
+
+    assert exc.value.code == 1
+    verdict, sections, pack_path = parse_cli_verify_output(capsys.readouterr().out)
+    pack_files = list(out_dir.glob("*/trust_evidence_pack.json"))
+    assert len(pack_files) == 1
+    assert pack_path == pack_files[0].resolve()
+
+    pack = json.loads(pack_path.read_text(encoding="utf-8"))
+    assert_pack_v2_semantics(pack)
+    assert verdict == pack["verdict"] == expected_verdict
+    assert list(sections.keys()) == expected_titles
+    for title, pack_key in CLI_SECTIONS:
+        if pack[pack_key]:
+            assert title in sections
+            assert sections[title] == pack[pack_key]
+        else:
+            assert title not in sections

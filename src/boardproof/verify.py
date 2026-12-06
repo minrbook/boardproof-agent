@@ -1,5 +1,6 @@
 """工程验证主流程：路径解析、前置检查、隔离副本采集、L1 判定、仲裁与证据包落盘。"""
 
+import dataclasses
 from datetime import datetime
 import hashlib
 import json
@@ -15,6 +16,7 @@ from boardproof.verdict_arbiter import Decision, Evidence, arbitrate
 
 SUPPORTED_EXTENSIONS: tuple[str, ...] = (".eprj2", ".eprj3")
 DEFAULT_OUT_DIR = "evidence_out"
+L1_LAYER_LABEL = "L1 官方 ERC/DRC"
 
 # 默认档位下 L2–L6、L8 尚未实现，按规则 A 列为必需但未执行层；L7 默认非必需。
 # 严格模式下 L7 必需，--skip-llm 仅在严格模式下使其列入 not_run、结论最高 CONDITIONAL；待做 --profile 时实现。
@@ -129,7 +131,7 @@ def _write_evidence_pack(
     pack_path = (pack_dir / "trust_evidence_pack.json").resolve()
 
     pack: dict[str, Any] = {
-        "schema_version": 1,
+        "schema_version": 2,
         "generated_at": now.isoformat(timespec="seconds"),
         "project": {
             "path": str(project_path),
@@ -147,6 +149,8 @@ def _write_evidence_pack(
         },
         "verdict": decision.verdict.value,
         "blocking_reasons": list(decision.reasons),
+        "conditionals": list(decision.conditionals),
+        "not_run": list(decision.not_run),
         "note": EVIDENCE_NOTE,
     }
     pack_path.write_text(
@@ -167,6 +171,14 @@ def run_verify(
     # 前置检查：verify 自行启动会话，只要求 lceda-pro 可用且 doctor 返回 ok: true。
     env_decision = run_doctor(need_session=False, tools=("lceda-pro",))
     if env_decision is not None:
+        # 环境前置失败时 L1 与未实现层均未执行，一并列入 not_run。
+        env_decision = dataclasses.replace(
+            env_decision,
+            not_run=[
+                L1_LAYER_LABEL,
+                *(f"{code} {name}" for code, name in UNIMPLEMENTED_LAYERS),
+            ],
+        )
         sha256_after = project_hash(hash_target)
         l1_not_run = {
             "status": "NOT_RUN",

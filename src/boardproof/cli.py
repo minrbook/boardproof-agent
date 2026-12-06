@@ -26,8 +26,15 @@ def main(argv: list[str] | None = None) -> None:
     if args.command == "verify":
         decision, pack_path = run_verify(args.project, args.out)
         print(decision.verdict.value)
-        for reason in decision.reasons:
-            print(f"- {reason}")
+        for title, items in (
+            ("阻断原因：", decision.reasons),
+            ("灰区项：", decision.conditionals),
+            ("未执行（必需）：", decision.not_run),
+        ):
+            if items:
+                print(title)
+                for item in items:
+                    print(f"- {item}")
         print(f"证据包：{pack_path}")
         if decision.verdict != Verdict.VERIFIED:
             raise SystemExit(1)

@@ -4,9 +4,10 @@
 ``conditionals`` 贡献灰区项，因此永远无法推翻 BLOCKED 等红牌，任何档位
 也不得把模型意见升为 BLOCKED。
 
-规则 A（必需层未执行）：``not_run`` 非空时结论最高为 CONDITIONAL，并把未执行层
-以 ``[NOT_RUN] `` 前缀附在 CONDITIONAL 原因末尾（``conditionals`` 在前）；若存在
-更高优先级的红牌或人工 ECO，则保持原结论与原原因不变。
+规则 A（必需层未执行）：``not_run`` 非空时结论最高为 CONDITIONAL，未执行层
+列入 ``Decision.not_run``；``reasons`` 只含确定性阻断原因（CONDITIONAL 与
+VERIFIED 时为空）。若存在更高优先级的红牌或人工 ECO，则保持原结论与原阻断
+原因不变，同时原样保留 ``conditionals`` 与 ``not_run``。
 
 TODO(待定)：``--skip-llm`` 的结论上限、未给 ``--models`` 时 L7 的行为尚未拍板，
 本模块不处理。
@@ -45,6 +46,8 @@ class Evidence:
 class Decision:
     verdict: Verdict
     reasons: list[str]
+    conditionals: list[str] = field(default_factory=list)
+    not_run: list[str] = field(default_factory=list)
 
 
 def _blockers(evidence: Evidence) -> list[str]:
@@ -58,8 +61,16 @@ def _blockers(evidence: Evidence) -> list[str]:
 def arbitrate(evidence: Evidence) -> Decision:
     """按 ENV_NOT_READY > UNVERIFIED_CHECKER > BLOCKED > HOLD_FOR_HUMAN_ECO
     > CONDITIONAL > VERIFIED 裁定。"""
+    conditionals = list(evidence.conditionals)
+    not_run = list(evidence.not_run)
+
     if evidence.env_errors:
-        return Decision(Verdict.ENV_NOT_READY, list(evidence.env_errors))
+        return Decision(
+            Verdict.ENV_NOT_READY,
+            list(evidence.env_errors),
+            conditionals=conditionals,
+            not_run=not_run,
+        )
 
     blockers = _blockers(evidence)
     if evidence.min_kill_rate is not None and (
@@ -70,19 +81,43 @@ def arbitrate(evidence: Evidence) -> Decision:
             f"[UNVERIFIED_CHECKER] 变异击杀率 {evidence.kill_rate}"
             f" < 要求 {evidence.min_kill_rate}"
         )
-        return Decision(Verdict.UNVERIFIED_CHECKER, [*blockers, summary])
+        return Decision(
+            Verdict.UNVERIFIED_CHECKER,
+            [*blockers, summary],
+            conditionals=conditionals,
+            not_run=not_run,
+        )
 
     if blockers:
         # 2026-12-06 用户定稿：BLOCKED 优先于 HOLD_FOR_HUMAN_ECO，
         # ECO 事项并入阻断原因并标注来源。
         eco = [f"[HUMAN_ECO] {item}" for item in evidence.eco_items]
-        return Decision(Verdict.BLOCKED, [*blockers, *eco])
+        return Decision(
+            Verdict.BLOCKED,
+            [*blockers, *eco],
+            conditionals=conditionals,
+            not_run=not_run,
+        )
 
     if evidence.eco_items:
-        return Decision(Verdict.HOLD_FOR_HUMAN_ECO, list(evidence.eco_items))
+        return Decision(
+            Verdict.HOLD_FOR_HUMAN_ECO,
+            list(evidence.eco_items),
+            conditionals=conditionals,
+            not_run=not_run,
+        )
 
-    if evidence.conditionals or evidence.not_run:
-        not_run = [f"[NOT_RUN] {item}" for item in evidence.not_run]
-        return Decision(Verdict.CONDITIONAL, [*evidence.conditionals, *not_run])
+    if conditionals or not_run:
+        return Decision(
+            Verdict.CONDITIONAL,
+            [],
+            conditionals=conditionals,
+            not_run=not_run,
+        )
 
-    return Decision(Verdict.VERIFIED, [])
+    return Decision(
+        Verdict.VERIFIED,
+        [],
+        conditionals=conditionals,
+        not_run=not_run,
+    )
