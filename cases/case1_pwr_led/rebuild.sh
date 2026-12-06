@@ -8,7 +8,7 @@
 # 依赖：lceda-pro、python3
 # 注意：
 #   1. 重建前会删除 "$LCEDA_PROJECTS_DIR/case1_pwr_led" 目录。
-#   2. 脚本退出时会调用 lceda-pro stop 停止 lceda-pro 服务，会影响本机其他 lceda-pro 会话。
+#   2. 脚本只关闭自己打开的 lceda-pro 会话，仅在启动前无运行中服务（由本脚本拉起）时才在退出时执行 lceda-pro stop。
 
 set -euo pipefail
 
@@ -20,6 +20,8 @@ if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
   echo "环境变量："
   echo "  LCEDA_BIN           默认 lceda-pro"
   echo "  LCEDA_PROJECTS_DIR  默认 \$HOME/LCEDA-Pro/projects"
+  echo "说明："
+  echo "  只关闭本脚本自己打开的 lceda-pro 会话；仅当服务由本脚本拉起时才在退出时执行 lceda-pro stop。"
   exit 0
 fi
 
@@ -62,20 +64,222 @@ PROJECT_NAME=case1_pwr_led
 TARGET="$LCEDA_PROJECTS_DIR/$PROJECT_NAME"
 SESSION=""
 OPEN_COUNT=0
+SERVER_PREEXISTING=1
+OWN_SESSIONS=()
+CLOSED_SESSIONS=()
 
-cleanup() {
-  if [[ -n "${SESSION:-}" ]]; then
-    "$LCEDA_BIN" session close --session "$SESSION" --destroy >/dev/null 2>&1 || true
-    SESSION=""
+is_session_closed() {
+  local target="$1"
+  local closed_id
+  if [[ ${#CLOSED_SESSIONS[@]} -eq 0 ]]; then
+    return 1
   fi
-  "$LCEDA_BIN" stop >/dev/null 2>&1 || true
+  for closed_id in "${CLOSED_SESSIONS[@]}"; do
+    if [[ "$closed_id" == "$target" ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+close_session_by_id() {
+  local sid="$1"
+  if [[ -z "$sid" ]]; then
+    return 0
+  fi
+  if is_session_closed "$sid"; then
+    return 0
+  fi
+  "$LCEDA_BIN" session close --session "$sid" --destroy >/dev/null 2>&1 || true
+  CLOSED_SESSIONS+=("$sid")
 }
 
 close_session() {
   if [[ -n "${SESSION:-}" ]]; then
     local sid="$SESSION"
     SESSION=""
-    "$LCEDA_BIN" session close --session "$sid" --destroy >/dev/null 2>&1 || true
+    close_session_by_id "$sid"
+  fi
+}
+
+check_preexisting_server() {
+  local doctor_stdout="$OUT_DIR/logs/doctor_before.stdout.log"
+  local doctor_stderr="$OUT_DIR/logs/doctor_before.stderr.log"
+  local rc=0
+  "$LCEDA_BIN" doctor >"$doctor_stdout" 2>"$doctor_stderr" || rc=$?
+
+  local state=""
+  local parse_rc=0
+  state="$(python3 - "$doctor_stdout" <<'PY'
+import json
+import sys
+
+path = sys.argv[1]
+connected = None
+with open(path, "r", encoding="utf-8", errors="replace") as f:
+    lines = [line for line in f if line.startswith("{")]
+
+for line in reversed(lines):
+    try:
+        obj = json.loads(line)
+    except Exception:
+        continue
+    if isinstance(obj, dict) and obj.get("ok") is not False:
+        val = obj.get("value")
+        if isinstance(val, dict) and isinstance(val.get("connected"), bool):
+            connected = val["connected"]
+            break
+
+if connected is True:
+    print("running")
+elif connected is False:
+    print("stopped")
+else:
+    print("unknown")
+PY
+)" || parse_rc=$?
+
+  if [[ $parse_rc -ne 0 ]]; then
+    state="unknown"
+  fi
+
+  if [[ "$state" == "stopped" ]]; then
+    SERVER_PREEXISTING=0
+    echo "启动前检查：lceda-pro 服务未运行（退出时将停止本脚本启动的服务）。"
+  elif [[ "$state" == "running" ]]; then
+    SERVER_PREEXISTING=1
+    echo "启动前检查：lceda-pro 服务已在运行（退出时保留不停止）。"
+  else
+    SERVER_PREEXISTING=1
+    echo "启动前检查：无法从 lceda-pro doctor 判断服务状态（退出码 ${rc}，无有效 JSON），保守视为已在运行（退出时不停止服务）。"
+  fi
+}
+
+capture_sessions() {
+  local out_json="$1"
+  local raw_stdout="${out_json%.json}.stdout.log"
+  local raw_stderr="${out_json%.json}.stderr.log"
+  local rc=0
+
+  "$LCEDA_BIN" session list >"$raw_stdout" 2>"$raw_stderr" || rc=$?
+
+  python3 - "$raw_stdout" "$out_json" "$rc" <<'PY' || true
+import json
+import sys
+
+stdout_path, out_json, rc_str = sys.argv[1:4]
+rc = int(rc_str)
+
+chosen = None
+try:
+    with open(stdout_path, "r", encoding="utf-8", errors="replace") as f:
+        lines = [line for line in f if line.startswith("{")]
+    for line in reversed(lines):
+        try:
+            obj = json.loads(line)
+        except Exception:
+            continue
+        if isinstance(obj, dict) and ("value" in obj or "ok" in obj):
+            chosen = obj
+            break
+    if chosen is None:
+        for line in reversed(lines):
+            try:
+                obj = json.loads(line)
+            except Exception:
+                continue
+            if isinstance(obj, dict):
+                chosen = obj
+                break
+except Exception:
+    chosen = None
+
+if chosen is None:
+    chosen = {
+        "ok": False,
+        "value": [],
+        "error": {"code": "NO_JSON", "message": f"session list 未返回 JSON（退出码 {rc}）"},
+    }
+
+with open(out_json, "w", encoding="utf-8") as out:
+    json.dump(chosen, out, ensure_ascii=False, indent=2)
+    out.write("\n")
+PY
+}
+
+report_session_diff() {
+  local before_json="$1"
+  local after_json="$2"
+
+  python3 - "$before_json" "$after_json" <<'PY' || true
+import json
+import sys
+
+before_path, after_path = sys.argv[1:3]
+
+
+def load_session_ids(path):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception:
+        return None
+    if not isinstance(data, dict):
+        return None
+    val = data.get("value")
+    if isinstance(val, list):
+        ids = set()
+        for item in val:
+            if isinstance(item, dict) and item.get("sessionId"):
+                ids.add(str(item["sessionId"]))
+        return ids
+    if data.get("ok") is False:
+        return set()
+    return None
+
+
+before_ids = load_session_ids(before_path)
+after_ids = load_session_ids(after_path)
+
+if before_ids is None:
+    print("会话核对：无法解析启动前会话快照（sessions_before.json）。")
+elif not before_ids:
+    print("会话核对：启动前无已有会话。")
+elif after_ids is None:
+    print(
+        f"会话核对：无法解析退出后会话快照（sessions_after.json），"
+        f"未能确认启动前 {len(before_ids)} 个会话是否仍在。"
+    )
+else:
+    missing = sorted(before_ids - after_ids)
+    if not missing:
+        print(f"会话核对：启动前已有会话（{len(before_ids)} 个）全部仍在。")
+    else:
+        print(
+            f"会话核对：启动前已有会话缺失 {len(missing)}/{len(before_ids)} 个，"
+            f"缺失 sessionId：{', '.join(missing)}"
+        )
+PY
+}
+
+cleanup() {
+  SESSION=""
+  if [[ ${#OWN_SESSIONS[@]} -gt 0 ]]; then
+    local sid
+    for sid in "${OWN_SESSIONS[@]}"; do
+      close_session_by_id "$sid"
+    done
+  fi
+
+  if [[ "${SERVER_PREEXISTING:-1}" -eq 0 ]]; then
+    "$LCEDA_BIN" stop >/dev/null 2>&1 || true
+  else
+    echo "服务在脚本启动前已在运行，保留不停止"
+  fi
+
+  if [[ -d "${OUT_DIR:-}/logs" ]]; then
+    capture_sessions "$OUT_DIR/logs/sessions_after.json"
+    report_session_diff "$OUT_DIR/logs/sessions_before.json" "$OUT_DIR/logs/sessions_after.json"
   fi
 }
 
@@ -131,6 +335,7 @@ PY
   fi
 
   SESSION="$sid"
+  OWN_SESSIONS+=("$sid")
 }
 
 run_step() {
@@ -205,7 +410,7 @@ if rc != 0:
 
 if name == "01_schematic":
     components = value.get("components")
-    comp_count = len(components) if isinstance(components, (list, dict)) else "未知"  # 01 返回以位号为键的字典（执行者修正）
+    comp_count = len(components) if isinstance(components, (list, dict)) else "未知"  # 01 返回以位号为键的字典，同时兼容 list
     sch_drc = value.get("schDrc") or []
     drc_count = len(sch_drc) if isinstance(sch_drc, list) else "未知"
     print(f"[{name}] 摘要：器件数={comp_count}，原理图 DRC 条数={drc_count}")
@@ -222,9 +427,12 @@ else:
 PY
 }
 
-trap cleanup EXIT
-
 mkdir -p "$OUT_DIR/logs"
+
+check_preexisting_server
+capture_sessions "$OUT_DIR/logs/sessions_before.json"
+
+trap cleanup EXIT
 
 echo "删除目标工程目录（若存在）：$TARGET"
 rm -rf -- "$TARGET"
