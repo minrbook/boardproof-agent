@@ -6,7 +6,7 @@
 
 **状态：开发中**
 
-本仓库目前仅为骨架，功能尚在实现中，不含可运行案例、验收结果或基准数据。
+本仓库目前仅为骨架，功能尚在实现中，不含可运行案例、验收结果或基准数据。已实现：总放行仲裁器 `verdict_arbiter`（六态与优先级）与 `boardproof doctor` 环境检查；`boardproof verify` 仅为占位。
 
 ## 定位
 
@@ -27,6 +27,26 @@ BoardProof（板证）不是「AI 画板」工具，而是给 AI 或人工生成
 | `UNVERIFIED_CHECKER` | 检查器自证未达标：故障注入/变异击杀率低于配置要求时拒发 `VERIFIED`。若同时存在确定性硬伤，一并列出，不隐瞒缺陷。 |
 
 另有环境前置状态 `ENV_NOT_READY`（例如 `lceda-pro doctor` 失败或路径校验失败）会拒绝运行，不伪造通过项；该状态不属于上述五种放行结论。
+
+## 六态优先级
+
+仲裁器（`src/boardproof/verdict_arbiter.py`）按 `ENV_NOT_READY` > `UNVERIFIED_CHECKER` > `BLOCKED` > `HOLD_FOR_HUMAN_ECO` > `CONDITIONAL` > `VERIFIED` 的严格降序裁定。`BLOCKED` 与 `HOLD_FOR_HUMAN_ECO` 并发时输出 `BLOCKED`，越界 ECO 事项以 `[HUMAN_ECO]` 标注来源并入阻断原因。大模型意见只能产生灰区项，无法推翻红牌。
+
+## 快速开始
+
+```bash
+pip install -e ".[dev]"
+pytest
+boardproof doctor   # 探测 lceda-pro 与 ngspice，不可用则报 ENV_NOT_READY
+```
+
+## 待定事项
+
+以下事项尚待拍板，代码中以 `TODO(待定)` 标注，当前不实现：
+
+- `--skip-llm` 的结论上限：**待定**
+- 未给 `--models` 时第 7 层的行为：**待定**
+- 命令退出码数值：**待定**（`doctor` 暂用 0 / 1）
 
 ## 八层证据
 
