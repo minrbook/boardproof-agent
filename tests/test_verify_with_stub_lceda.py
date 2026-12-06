@@ -388,6 +388,9 @@ def parse_cli_verify_output(output: str) -> tuple[str, dict[str, list[str]], Pat
     sections: dict[str, list[str]] = {}
     current_title: str | None = None
     for line in lines[1:-1]:
+        if line == "L7：非必需，未运行":
+            # 展示行，不属于四段列表，也不写入 not_run
+            continue
         if line in valid_titles:
             assert line not in sections
             current_title = line

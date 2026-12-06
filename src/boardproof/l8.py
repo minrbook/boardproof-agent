@@ -716,6 +716,15 @@ def _format_lceda_version(pack: dict[str, Any]) -> str:
     return "未采集"
 
 
+def _display_layer_status(code: Any, status: Any, required: bool | None = None) -> str:
+    """将层状态转换为证书展示文案；非必需且未运行显示中文说明，其余原样返回。"""
+    text = str(status or "NOT_RUN")
+    is_required = (str(code or "").strip() != "L7") if required is None else bool(required)
+    if (not is_required) and text == "NOT_RUN":
+        return "非必需，未运行"
+    return text
+
+
 def _layer_summary_rows(pack: dict[str, Any]) -> list[dict[str, str]]:
     layers = pack.get("layers") if isinstance(pack.get("layers"), dict) else {}
     result: list[dict[str, str]] = []
@@ -727,12 +736,14 @@ def _layer_summary_rows(pack: dict[str, Any]) -> list[dict[str, str]]:
             if req_val is None:
                 req_val = code != "L7"
             required_text = "是" if req_val else "否"
-            status = str(info.get("status") or "NOT_RUN")
+            raw_status = str(info.get("status") or "NOT_RUN")
+            status = _display_layer_status(code, raw_status, bool(req_val))
             note = str(info.get("note") or "—")
         else:
             name = DEFAULT_LAYER_NAMES[code]
-            required_text = "否" if code == "L7" else "是"
-            status = "NOT_RUN"
+            req_val = code != "L7"
+            required_text = "是" if req_val else "否"
+            status = _display_layer_status(code, "NOT_RUN", req_val)
             note = "层数据缺失"
         result.append(
             {
@@ -744,6 +755,15 @@ def _layer_summary_rows(pack: dict[str, Any]) -> list[dict[str, str]]:
             }
         )
     return result
+
+
+def _display_matrix_status(pack: dict[str, Any], item: dict[str, Any]) -> str:
+    """根据证据包各层 required 配置，返回追溯矩阵行的展示状态。"""
+    layer = str(item.get("layer") or "")
+    layers = pack.get("layers") if isinstance(pack.get("layers"), dict) else {}
+    info = layers.get(layer) if isinstance(layers.get(layer), dict) else {}
+    required = info.get("required")
+    return _display_layer_status(layer, item.get("status"), required)
 
 
 def _md_cell(value: Any) -> str:
@@ -868,7 +888,7 @@ def render_markdown(pack: dict[str, Any]) -> str:
                 f"| {_md_cell(item.get('verification_method'))} "
                 f"| {_md_cell(item.get('requirement'))} "
                 f"| {_md_cell(item.get('source'))} "
-                f"| {_md_cell(item.get('status'))} "
+                f"| {_md_cell(_display_matrix_status(pack_dict, item))} "
                 f"| {_md_cell(item.get('evidence_ref'))} "
                 f"| {_md_cell(item.get('residual_risk'))} |"
             )
@@ -967,7 +987,7 @@ def render_html(pack: dict[str, Any]) -> str:
             f"<td>{_esc(item.get('verification_method'))}</td>"
             f"<td>{_esc(item.get('requirement'))}</td>"
             f"<td>{_esc(item.get('source'))}</td>"
-            f"<td>{_badge_html(item.get('status'))}</td>"
+            f"<td>{_badge_html(_display_matrix_status(pack_dict, item))}</td>"
             f"<td><code>{_esc(item.get('evidence_ref'))}</code></td>"
             f"<td>{_esc(item.get('residual_risk'))}</td>"
             "</tr>"

@@ -1,12 +1,38 @@
 """命令行入口。"""
 
 import argparse
+import json
 from pathlib import Path
 
 from boardproof.doctor import run_doctor
 from boardproof.l8 import EvidenceBuildError, verify_pack
 from boardproof.verdict_arbiter import Verdict
 from boardproof.verify import DEFAULT_OUT_DIR, run_verify
+
+
+def _l7_is_optional_not_run(pack_path: Path | str) -> bool:
+    """检查已写出证据包中 L7 是否为非必需且未运行。"""
+    try:
+        target = Path(pack_path)
+        if target.is_dir():
+            target = target / "trust_evidence_pack.json"
+        data = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, TypeError, ValueError):
+        return False
+    if not isinstance(data, dict):
+        return False
+    layers = data.get("layers")
+    if not isinstance(layers, dict):
+        return False
+    l7 = layers.get("L7")
+    if not isinstance(l7, dict):
+        return False
+    required = l7.get("required")
+    if required is None:
+        required = False
+    if not isinstance(required, bool):
+        return False
+    return (not required) and l7.get("status") == "NOT_RUN"
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -52,6 +78,8 @@ def main(argv: list[str] | None = None) -> None:
                 print(title)
                 for item in items:
                     print(f"- {item}")
+        if _l7_is_optional_not_run(pack_path):
+            print("L7：非必需，未运行")
         print(f"证据包：{pack_path}")
         if decision.verdict != Verdict.VERIFIED:
             raise SystemExit(1)
@@ -74,3 +102,7 @@ def main(argv: list[str] | None = None) -> None:
     for reason in decision.reasons:
         print(f"- {reason}")
     raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()
