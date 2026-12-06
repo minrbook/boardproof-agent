@@ -156,14 +156,14 @@ linear_regulator:
 connector:
   voltage:
     dwv_fraction: 0.25
-    working_fraction: 0.75
-    mode: dwv_only
+    working_fraction: 1.0
+    mode: lower_of
     source:
       document: "NASA/TP—2003–212242"
       table: "Section C2 Table 5 CONNECTOR DERATING REQUIREMENTS，Operating Voltage 及注 1"
       pdf_page: 100
       section_page: "Page 54 of 54"
-    desktop_choice: "D：厂家图纸只给耐压 500V AC，未给额定工作电压（250V 仅见商品页），按 25%×500V=125V 降额；应力比 1.0 的分母用额定工作电压 250V"
+    desktop_choice: "D：降额上限取「25%×耐压（DWV）」与「厂家额定工作电压」中较小者（working_fraction 1.0，即额定工作电压本身不再打折）。理由：只按 25%×DWV 时，高耐压端子（如 KF301 的 1600V）会算出 400V，高于厂家额定 250V，降额上限不能超过器件额定；原文注 1 的 75% 额定工作电压一档桌面不采用，严格 profile 按原文保留。案例 1/2 的端子耐压 500V AC、额定 250V，结果仍为 125V 不变；案例 3 的 J2 由 400V 变为 250V。应力比 1.0 的分母用额定工作电压"
   current:
     mode: manufacturer_rating
     factor: 1.0
