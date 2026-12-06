@@ -111,6 +111,18 @@ boardproof verify-pack <证据包目录>
 | L2–L6 | `ERROR` | 因缺少前置输入，各层均判 `ERROR`（失败闭合） |
 | L8 | `PASS` | 证据包与清单生成通过 |
 
+### 并发变体（`case2_buggy_eco`：主缺陷版 + `--fix-plan`）
+
+```bash
+boardproof verify <输出目录>/case2_pwr_led_defect --spec cases/case2_pwr_led_defect/acceptance_spec.yaml --fix-plan
+```
+
+`--fix-plan` 只出修复计划，不自动修改工程，由人执行修复。
+
+- **总结论**：预期 `BLOCKED`、`human_eco` 非空且不并入阻断原因；实测 `BLOCKED`（与预期一致），阻断原因与不加 `--fix-plan` 时完全相同，原工程哈希前后一致，`verify-pack` 为 `OK`。
+- **白名单内修复计划（1 项）**：`FX02` 为 R1 补填立创编号（`bom_fill_supplier_part`）。
+- **越界项（4 项，写入 `human_eco`）**：`FX01` 人工修正 PCB DRC 违规；`FX03` / `FX04` 人工改电路使 `V_3V3`、`I_D1` 回到区间（最差 3.95V、1.93mA，Vin=5.25V）；`FX05` 将 C1 换为额定 ≥ 5.25V 的器件。
+
 ## 证据说明
 
 - **证据产出与校验**：主缺陷版与 L1 失败闭合版运行 `boardproof verify` 后，L8 均判 `PASS` 并产出证据包；对两者的证据包分别执行 `boardproof verify-pack <证据包目录>`，实测均返回 `OK`。清单校验用于发现证据包内容被改动，不能防止整体重新生成。
@@ -121,5 +133,5 @@ boardproof verify-pack <证据包目录>
 
 ## 未覆盖范围与说明
 
-- **暂未提供的变体**：案例设计中的「硬伤与越界 ECO 并发」变体（`case2_buggy_eco`）依赖 `--apply-fix`，当前尚未实现，本案例暂不提供，待实现后补充。
+- **并发变体不另建工程**：「硬伤与越界 ECO 并发」变体（`case2_buggy_eco`）直接对主缺陷版加 `--fix-plan` 运行，不另外收缩板框（`--fix-plan` 不评估板框余量，PCB 几何类修复一律不在白名单内）。
 - **验证边界**：本案例电路仅有一个电压组，L6 的 `M3`（隔离间距）标注不适用，本案例不用于演示隔离间距违规阻断；实测结果仅反映上述预设硬伤与截断工程在给定规格与环境下的阻断行为，不代表对其他电路缺陷的完备覆盖。
