@@ -33,7 +33,7 @@ l2:
         location: 第 3 页「電氣特性」表，「壓差 Vdrop」行，IOUT=1A 工况，最大值列
         value: 1.30V
         note: 取最大值（保守）；本板负载约 1.3mA，远小于 1A
-        cross_check: Advanced Monolithic Systems 原厂 AMS1117（立创 C6186 托管 PDF）第 3 页 Dropout Voltage 行 Max 1.3V，工况为 IOUT=0.8A（Note 4），数值相同但工况不同；非本板器件，仅作对照
+        cross_check: Advanced Monolithic Systems 原厂 AMS1117（https://datasheet.octopart.com/AMS1117-3.3-Advanced-Monolithic-Systems-datasheet-31830847.pdf）第 3 页 Dropout Voltage 行 Max 1.3V，工况为 IOUT=0.8A（Note 4），数值相同但工况不同；非本板器件，仅作对照
     D1:
       kind: diode_vf
       pins: {anode: "1", cathode: "2"}
@@ -84,8 +84,8 @@ l3:
           value: 1
           source: {document: "YONGYUTAI《AMS1117 Series》（立创 C2891839 托管）", url: "https://datasheet.lcsc.com/datasheet/pdf/ddbbc37dcbbbc36d3e2c52e5e7c691bd.pdf?productCode=C2891839", location: "第 1 页 概述「輸出電流達到 1A」；第 3 页电气特性条件 0≤IOUT≤1A"}
         vin_vout_max_v:
-          value: 10
-          source: {document: "YONGYUTAI《AMS1117 Series》（立创 C2891839 托管）", url: "https://datasheet.lcsc.com/datasheet/pdf/ddbbc37dcbbbc36d3e2c52e5e7c691bd.pdf?productCode=C2891839", location: "第 3 页 電氣特性 基準電壓 Vref 测试条件 1.4V≤VIN-VOUT≤10V（手册给出的最大输入输出差）"}
+          value: 6.7
+          source: {document: "YONGYUTAI《AMS1117 Series》（立创 C2891839 托管）", url: "https://datasheet.lcsc.com/datasheet/pdf/ddbbc37dcbbbc36d3e2c52e5e7c691bd.pdf?productCode=C2891839", location: "第 3 页 電氣特性表 輸出電壓 Vout，AMS1117-3.3 行测试条件 4.75V≤VIN≤10V；最大输入输出差 = 10V − 3.3V（标称输出）= 6.7V（定压版以本版本条件为准，不取 ADJ 行 1.4V≤VIN-VOUT≤10V）"}
         tj_operating_max_c:
           value: 125
           source: {document: "YONGYUTAI《AMS1117 Series》（立创 C2891839 托管）", url: "https://datasheet.lcsc.com/datasheet/pdf/ddbbc37dcbbbc36d3e2c52e5e7c691bd.pdf?productCode=C2891839", location: "第 2 页 推薦工作條件：工作結溫範圍 -40~+125℃"}

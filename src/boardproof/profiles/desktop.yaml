@@ -151,7 +151,7 @@ linear_regulator:
       table: "Section M3 Table 4 MICROCIRCUIT DERATING REQUIREMENTS 注 1「For voltage regulators, derate VIN - VOUT to 0.9」"
       pdf_page: 201
       section_page: "Page 15 of 15"
-      note: "M4 表未单列此项，借用 M3 注 1；分母取手册给出的最大输入输出差"
+      note: "M4 表未单列此项，借用 M3 注 1；分母取手册对该器件版本规定的最大输入输出差（定压版取保证条件的最大 VIN 减标称输出电压）"
 
 connector:
   voltage:
