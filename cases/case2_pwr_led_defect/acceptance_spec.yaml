@@ -1,0 +1,203 @@
+# [案例2] 案例 2（5V 转 3.3V LDO + LED 指示灯，确定性阻断）验收规格与 L2 ngspice 仿真配置
+schema_version: 1
+l2:
+  supply:
+    net: 5V
+    ground_net: GND
+    vin_points_v: [4.75, 5.0, 5.25]   # 用户设定工况（Vin 4.75–5.25V 两端与中点）
+  tran:
+    step_s: 1.0e-6                    # 用户设定
+    stop_s: 1.0e-3                    # 用户设定
+    note: 瞬态从 .op 工作点起跑，不含上电过程
+  ngspice_timeout_s: 60               # 执行者推荐值（单次 ngspice 运行超时，超时判层错误）
+  assertions:
+    - id: V_3V3
+      net: 3V3
+      nominal_v: 3.3
+      tolerance_pct: 5                # 用户设定 ±5%
+      source: 用户设定
+    - id: I_D1
+      element: D1
+      nominal_a: 1.3e-3
+      tolerance_pct: 20
+      source: 案例设定值（LED 设计电流 1.3mA ±20%）
+  models:
+    J1:
+      kind: port
+      note: 输入连接器，仿真中由 supply 理想直流电压源代替
+    U1:
+      kind: ideal_ldo
+      pins: {in: "3", out: ["2", "4"], gnd: "1"}
+      vset_v: 3.3                     # 器件名义输出电压（型号 AMS1117-3.3）
+      vdropout_v: 1.3
+      ideal: true
+      note: 理想行为级 LDO（自写），输出 = min(Vset, Vin − Vdropout)，不含限流、静态电流与动态响应；理想模型参数
+      source:
+        url: https://datasheet.lcsc.com/datasheet/pdf/ddbbc37dcbbbc36d3e2c52e5e7c691bd.pdf?productCode=C2891839
+        document: YONGYUTAI（永裕泰）《AMS1117 Series》数据手册（立创商城 C2891839 托管 PDF，本板实际器件）
+        location: 第 3 页「電氣特性」表，「壓差 Vdrop」行，IOUT=1A 工况，最大值列
+        value: 1.30V
+        note: 取最大值（保守）；本板负载约 1.3mA，远小于 1A
+        cross_check: Advanced Monolithic Systems 原厂 AMS1117（https://datasheet.octopart.com/AMS1117-3.3-Advanced-Monolithic-Systems-datasheet-31830847.pdf）第 3 页 Dropout Voltage 行 Max 1.3V，工况为 IOUT=0.8A（Note 4），数值相同但工况不同；非本板器件，仅作对照
+    D1:
+      kind: diode_vf
+      pins: {anode: "1", cathode: "2"}
+      vf_v: 2.0                       # 用户设定值
+      at_current_a: 1.3e-3            # 取 (3.3V − 2.0V) / 1kΩ，使工作点处 Vf≈2.0V
+      n: 2                            # 通用参数：N=1 时 IS 过小被 ngspice 截断（实测 Vf 仅 1.50V）
+      generic: true
+      note: 通用二极管模型，参数为通用/理想设定，不引用厂商数据
+
+l3:
+  note: 回落额定值表；判定时先读立创库属性，读不到才用本表。值与出处来自本地核对的厂家手册，手册 PDF 不入库。
+  parts:
+    J1:
+      category: connector
+      ratings:
+        current_a:
+          value: 3
+          source: {document: "XFCN PZ254V-11-XX 图纸 REV A1（2024.06.11）", url: "https://datasheet.lcsc.com/datasheet/pdf/3b85a1cdf6ed945f2e278f00c1e42442.pdf?productCode=C492401", location: "SPECIFICATIONS 第 1 条 Current rating: 3A"}
+        dwv_v:
+          value: 500
+          source: {document: "XFCN PZ254V-11-XX 图纸 REV A1（2024.06.11）", url: "https://datasheet.lcsc.com/datasheet/pdf/3b85a1cdf6ed945f2e278f00c1e42442.pdf?productCode=C492401", location: "SPECIFICATIONS 第 4 条 Withstanding voltage 500V AC / minute"}
+        voltage_working_v:
+          value: 250
+          source: {document: "立创商城商品页 C492401", url: "https://www.lcsc.com/product-detail/C492401.html", location: "Voltage Rating (Max) 250V；厂家图纸未载额定工作电压，仅商品页"}
+        temp_max_c:
+          value: 105
+          source: {document: "XFCN PZ254V-11-XX 图纸 REV A1（2024.06.11）", url: "https://datasheet.lcsc.com/datasheet/pdf/3b85a1cdf6ed945f2e278f00c1e42442.pdf?productCode=C492401", location: "SPECIFICATIONS 工作温度 -40℃~+105℃"}
+    # [案例2 缺陷2：L3] C1 改为立创 C97885（Murata 10µF 4V X5R 0603），独立条目不再与 C2 共用锚点
+    C1:
+      category: capacitor
+      ratings:
+        voltage_v:
+          value: 4
+          source: {document: "Murata GRM188R60G106ME47# 产品数据表（Last updated 2014/08/19）", url: "https://datasheet.octopart.com/GRM188R60G106ME47D-Murata-datasheet-141446446.pdf", location: "第 1 页 Specifications：Rated voltage 4Vdc"}
+        temp_max_c:
+          value: 85
+          source: {document: "Murata GRM188R60G106ME47# 产品数据表（Last updated 2014/08/19）", url: "https://datasheet.octopart.com/GRM188R60G106ME47D-Murata-datasheet-141446446.pdf", location: "第 1 页 Specifications：Operating temperature range -55 to 85℃"}
+    # [案例2] C2 保持案例 1 的 C15850 条目（独立展开）
+    C2:
+      category: capacitor
+      ratings:
+        voltage_v:
+          value: 25
+          source: {document: "Samsung CL21A106KAYNNNE Reference Sheet（Issued JUN.02.2023）", url: "https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/5545/CL21A106KAYNNNE%20Spec.pdf", location: "首页 A.⑥ Rated Voltage 25V"}
+        temp_max_c:
+          value: 85
+          source: {document: "Samsung CL21A106KAYNNNE Reference Sheet（Issued JUN.02.2023）", url: "https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/5545/CL21A106KAYNNNE%20Spec.pdf", location: "C. Temperature Characteristics：X5R -55℃~85℃"}
+    U1:
+      category: linear_regulator
+      ratings:
+        vin_abs_max_v:
+          value: 18
+          source: {document: "YONGYUTAI《AMS1117 Series》（立创 C2891839 托管）", url: "https://datasheet.lcsc.com/datasheet/pdf/ddbbc37dcbbbc36d3e2c52e5e7c691bd.pdf?productCode=C2891839", location: "第 2 页 極限參數：輸入工作電壓 Vin 18V"}
+        vin_recommended_v:
+          value: 12
+          source: {document: "YONGYUTAI《AMS1117 Series》（立创 C2891839 托管）", url: "https://datasheet.lcsc.com/datasheet/pdf/ddbbc37dcbbbc36d3e2c52e5e7c691bd.pdf?productCode=C2891839", location: "第 2 页 推薦工作條件：輸入電壓 Vin 12V"}
+        iout_max_a:
+          value: 1
+          source: {document: "YONGYUTAI《AMS1117 Series》（立创 C2891839 托管）", url: "https://datasheet.lcsc.com/datasheet/pdf/ddbbc37dcbbbc36d3e2c52e5e7c691bd.pdf?productCode=C2891839", location: "第 1 页 概述「輸出電流達到 1A」；第 3 页电气特性条件 0≤IOUT≤1A"}
+        vin_vout_max_v:
+          value: 6.7
+          source: {document: "YONGYUTAI《AMS1117 Series》（立创 C2891839 托管）", url: "https://datasheet.lcsc.com/datasheet/pdf/ddbbc37dcbbbc36d3e2c52e5e7c691bd.pdf?productCode=C2891839", location: "第 3 页 電氣特性表 輸出電壓 Vout，AMS1117-3.3 行测试条件 4.75V≤VIN≤10V；最大输入输出差 = 10V − 3.3V（标称输出）= 6.7V（定压版以本版本条件为准，不取 ADJ 行 1.4V≤VIN-VOUT≤10V）"}
+        tj_operating_max_c:
+          value: 125
+          source: {document: "YONGYUTAI《AMS1117 Series》（立创 C2891839 托管）", url: "https://datasheet.lcsc.com/datasheet/pdf/ddbbc37dcbbbc36d3e2c52e5e7c691bd.pdf?productCode=C2891839", location: "第 2 页 推薦工作條件：工作結溫範圍 -40~+125℃"}
+        tj_abs_max_c:
+          value: 150
+          source: {document: "YONGYUTAI《AMS1117 Series》（立创 C2891839 托管）", url: "https://datasheet.lcsc.com/datasheet/pdf/ddbbc37dcbbbc36d3e2c52e5e7c691bd.pdf?productCode=C2891839", location: "第 2 页 極限參數：工作結溫範圍 Tj 150℃"}
+        theta_ja_c_per_w:
+          value: 120
+          source: {document: "YONGYUTAI《AMS1117 Series》（立创 C2891839 托管）", url: "https://datasheet.lcsc.com/datasheet/pdf/ddbbc37dcbbbc36d3e2c52e5e7c691bd.pdf?productCode=C2891839", location: "第 4 页 熱阻係數（無散熱片）SOT223-3L 典型值 120℃/W"}
+        iq_max_a:
+          value: 0.010
+          source: {document: "YONGYUTAI《AMS1117 Series》（立创 C2891839 托管）", url: "https://datasheet.lcsc.com/datasheet/pdf/ddbbc37dcbbbc36d3e2c52e5e7c691bd.pdf?productCode=C2891839", location: "第 3 页 靜態電流 Iq 最大值 10mA（4.25V≤VIN≤6.5V）"}
+    D1:
+      category: led
+      ratings:
+        if_max_a:
+          value: 0.025
+          source: {document: "KENTO KT-0603R 承认书 A.0（2018-12-06）", url: "https://datasheet.lcsc.com/datasheet/pdf/011ec3e8cb1e825f6961d29bc4db4c7a.pdf?productCode=C2286", location: "第 3 页 表 4 最大绝对额定值：直流正向电流 25mA（Ta=25℃）"}
+        vr_max_v:
+          value: 5
+          source: {document: "KENTO KT-0603R 承认书 A.0（2018-12-06）", url: "https://datasheet.lcsc.com/datasheet/pdf/011ec3e8cb1e825f6961d29bc4db4c7a.pdf?productCode=C2286", location: "第 3 页 表 4：反向电压 5V"}
+        pd_max_w:
+          value: 0.040
+          source: {document: "KENTO KT-0603R 承认书 A.0（2018-12-06）", url: "https://datasheet.lcsc.com/datasheet/pdf/011ec3e8cb1e825f6961d29bc4db4c7a.pdf?productCode=C2286", location: "第 3 页 表 4：功耗 40mW"}
+        temp_max_c:
+          value: 85
+          source: {document: "KENTO KT-0603R 承认书 A.0（2018-12-06）", url: "https://datasheet.lcsc.com/datasheet/pdf/011ec3e8cb1e825f6961d29bc4db4c7a.pdf?productCode=C2286", location: "第 3 页 表 4：工作温度 -40~+85℃"}
+      # D1 手册无 Tjmax 与热阻：不填 tj_max_c / theta_ja_c_per_w，L3 记为未检（不编造、不默认通过）
+    R1:
+      category: resistor
+      ratings:
+        power_w:
+          value: 0.1
+          source: {document: "UNI-ROYAL Thick Film Chip Resistors Data Sheet V.3（Feb.12,2019）", url: "https://datasheet.lcsc.com/datasheet/pdf/0a975aaa49b7c97f38a963127be4a823.pdf?productCode=C21190", location: "第 4 页 Power Rating at 70℃，0603 行 1/10W"}
+        voltage_max_v:
+          value: 75
+          source: {document: "UNI-ROYAL Thick Film Chip Resistors Data Sheet V.3（Feb.12,2019）", url: "https://datasheet.lcsc.com/datasheet/pdf/0a975aaa49b7c97f38a963127be4a823.pdf?productCode=C21190", location: "第 5 页 表 7 Ratings，0603 Max. Working Voltage 75V"}
+        temp_max_c:
+          value: 155
+          source: {document: "UNI-ROYAL Thick Film Chip Resistors Data Sheet V.3（Feb.12,2019）", url: "https://datasheet.lcsc.com/datasheet/pdf/0a975aaa49b7c97f38a963127be4a823.pdf?productCode=C21190", location: "第 5 页 第 9 节 工作温度 -55℃~+155℃"}
+
+l4:
+  note: 案例 1 全部网络为 5V 及以下低压，只声明一个电压组；组间隔离对为空。L4 仍测量并记录所有异网间距，判 PASS（仅一个电压组，无需隔离对）。同组网间最小间距由 L1 的官方 PCB DRC 规则覆盖。
+  groups:
+    lv: [5V, 3V3, GND, LED_A]
+  pairs: []
+
+l5:
+  copper_thickness_mm:              # 案例设定值：两层均 1oz（0.035mm），不解析工程文件
+    1: 0.035
+    2: 0.035
+  copper_thickness_source: 案例设定值（1oz）
+  nets:
+    - net: 5V
+      current_a: 0.01156
+      nominal_v: 5.0
+      basis: LED 支路 1.56mA（I_D1 断言上限 1.3mA×1.2）+ U1 静态电流手册最大值 10mA（与 L3 U1 Pd 口径一致）= 11.56mA
+    - net: GND
+      current_a: 0.01156
+      nominal_v: 5.0
+      basis: 回流电流同 5V（1.56mA + 10mA = 11.56mA）；压降百分比以供电电压 5.0V 为基准（GND 标称 0V 无法作基准）
+    - net: 3V3
+      current_a: 0.00156
+      nominal_v: 3.3
+      basis: LED 支路 1.56mA（I_D1 断言上限 1.3mA×1.2）
+    - net: LED_A
+      current_a: 0.00156
+      nominal_v: 2.0
+      basis: LED 支路 1.56mA；标称电压取 L2 工作点（3.3V − 1.3mA×1kΩ ≈ 2.0V）
+
+l6:
+  min_kill_rate: 1.0                # 用户设定：每个适用变异都必须被抓到
+  # [案例2] 补充基线已有阻断项时的击杀判定说明，并调整变异目标以避开基线已有缺陷
+  note: 变异在内存中对采集数据（.enet、BOM、PCB 几何）施加并重跑 L1–L4 判定；未修改真实工程，未用 lceda-pro 重跑（暂缓）；案例 2 基线本身已有阻断项，击杀按「预期层出现基线没有的新阻断原因」判定
+  mutants:
+    - id: M1_NET_OPEN
+      category: net_open
+      summary: 断开 D1 阳极（LED 开路）
+      target: {designator: D1, pin: "1"}
+      expected_layer: L2
+    - id: M2_CAP_UNDERRATED
+      category: attr_set
+      summary: C2 额定电压 25V 改为 2V（低于 3V3 网络工作电压）
+      target: {designator: C2, attr: Voltage Rating, value: 2V}
+      expected_layer: L3
+    - id: M3_CLEARANCE_SHRINK
+      category: clearance_shrink
+      summary: 缩小隔离电压组之间的间距
+      expected_layer: L4
+      not_applicable: 本案例只有一个电压组（lv），没有需要判定的隔离对，L4 无可变异对象；L4 判定能力由合成几何测试用例证明（tests/test_l4.py）
+    - id: M4_BOM_NO_LCSC
+      category: bom_clear_lcsc
+      summary: 去掉 C2 的立创编号
+      target: {designator: C2}
+      expected_layer: L1
+    - id: M5_CROSS_DOMAIN
+      category: net_move
+      summary: R1 由 3V3 错接到 5V（跨电压域错连）
+      target: {designator: R1, from_net: 3V3, to_net: 5V}
+      expected_layer: L2
