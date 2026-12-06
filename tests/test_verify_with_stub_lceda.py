@@ -1,4 +1,4 @@
-# 使用假 lceda-pro 测试替身验证 verify 主流程、L1–L4 与 L6 组合、仲裁、清理、隔离保护与 CLI。
+# 使用假 lceda-pro 测试替身验证 verify 主流程、L1–L6 组合、仲裁、清理、隔离保护与 CLI。
 # 这是测试替身（test double），按预设脚本返回固定 JSON，用于验证 BoardProof 自身的判定与清理逻辑；不是真实 lceda-pro 的运行结果，也不代表任何工程已通过验证。
 
 import base64
@@ -22,6 +22,7 @@ from boardproof.verify import (
     L2_LAYER_LABEL,
     L3_LAYER_LABEL,
     L4_LAYER_LABEL,
+    L5_LAYER_LABEL,
     L6_LAYER_LABEL,
     UNIMPLEMENTED_LAYERS,
     project_hash,
@@ -139,7 +140,7 @@ CASE1_ENET_TEXT = json.dumps(
     ensure_ascii=False,
 )
 
-# 案例 1 实测采集的真实 PCB 几何（用于 verify 集成测试，驱动真实 L4 几何量测）
+# 案例 1 实测采集的真实 PCB 几何（用于 verify 集成测试，驱动真实 L4 几何量测与 L5 走线估算）
 CASE1_PCB_GEOMETRY_JSON = r'''
 {"name": "PCB1", "uuid": "d4ce11ef0bae8c3b", "pads": [{"primitiveType": "Pad", "layer": 1, "padNumber": "2", "x": 439.4, "y": 450, "rotation": 0, "pad": ["RECT", 55.5, 53.1, 0], "net": "GND", "hole": null, "metallization": true, "specialPad": [], "primitiveId": "39eef6051f28a2b7e15"}, {"primitiveType": "Pad", "layer": 1, "padNumber": "1", "x": 360.6, "y": 450, "rotation": 0, "pad": ["RECT", 55.5, 53.1, 0], "net": "5V", "hole": null, "metallization": true, "specialPad": [], "primitiveId": "39eef6051f28a2b7e16"}, {"primitiveType": "Pad", "layer": 1, "padNumber": "2", "x": 1039.4, "y": 450, "rotation": 0, "pad": ["RECT", 55.5, 53.1, 0], "net": "GND", "hole": null, "metallization": true, "specialPad": [], "primitiveId": "0017abef81a91b2ee15"}, {"primitiveType": "Pad", "layer": 1, "padNumber": "1", "x": 960.6, "y": 450, "rotation": 0, "pad": ["RECT", 55.5, 53.1, 0], "net": "3V3", "hole": null, "metallization": true, "specialPad": [], "primitiveId": "0017abef81a91b2ee16"}, {"primitiveType": "Pad", "layer": 1, "padNumber": "2", "x": 670.5, "y": 220, "rotation": 0, "pad": ["RECT", 31.5, 31.5, 0], "net": "GND", "hole": null, "metallization": true, "specialPad": [], "primitiveId": "da6591d1e8e7cbdee15"}, {"primitiveType": "Pad", "layer": 1, "padNumber": "1", "x": 729.5, "y": 220, "rotation": 0, "pad": ["RECT", 31.5, 31.5, 0], "net": "LED_A", "hole": null, "metallization": true, "specialPad": [], "primitiveId": "da6591d1e8e7cbdee16"}, {"primitiveType": "Pad", "layer": 12, "padNumber": "1", "x": 100, "y": 450, "rotation": 0, "pad": ["RECT", 78.7, 78.7, 0], "net": "5V", "hole": ["ROUND", 47.244], "metallization": true, "specialPad": [], "primitiveId": "28c00d28b858531be10"}, {"primitiveType": "Pad", "layer": 12, "padNumber": "2", "x": 200, "y": 450, "rotation": 0, "pad": ["ELLIPSE", 78.7, 78.7], "net": "GND", "hole": ["ROUND", 47.244], "metallization": true, "specialPad": [], "primitiveId": "28c00d28b858531be11"}, {"primitiveType": "Pad", "layer": 1, "padNumber": "2", "x": 1029.7, "y": 220, "rotation": 0, "pad": ["RECT", 31.8, 34, 0], "net": "3V3", "hole": null, "metallization": true, "specialPad": [], "primitiveId": "789c0bb741b06b36e7"}, {"primitiveType": "Pad", "layer": 1, "padNumber": "1", "x": 970.3, "y": 220, "rotation": 0, "pad": ["RECT", 31.8, 34, 0], "net": "LED_A", "hole": null, "metallization": true, "specialPad": [], "primitiveId": "789c0bb741b06b36e8"}, {"primitiveType": "Pad", "layer": 1, "padNumber": "1", "x": 816.9, "y": 359.5, "rotation": 0, "pad": ["RECT", 98.4, 43.3, 0], "net": "GND", "hole": null, "metallization": true, "specialPad": [], "primitiveId": "fb7a569f0037ac54e8"}, {"primitiveType": "Pad", "layer": 1, "padNumber": "2", "x": 816.9, "y": 450, "rotation": 0, "pad": ["RECT", 98.4, 43.3, 0], "net": "3V3", "hole": null, "metallization": true, "specialPad": [], "primitiveId": "fb7a569f0037ac54e9"}, {"primitiveType": "Pad", "layer": 1, "padNumber": "3", "x": 816.9, "y": 540.6, "rotation": 0, "pad": ["RECT", 98.4, 43.3, 0], "net": "5V", "hole": null, "metallization": true, "specialPad": [], "primitiveId": "fb7a569f0037ac54e10"}, {"primitiveType": "Pad", "layer": 1, "padNumber": "4", "x": 583.1, "y": 450, "rotation": 0, "pad": ["RECT", 92.1, 141.7, 0], "net": "3V3", "hole": null, "metallization": true, "specialPad": [], "primitiveId": "fb7a569f0037ac54e11"}], "lines": [{"primitiveType": "Line", "net": "GND", "layer": 1, "startX": 816.9279, "startY": 359.4491, "endX": 760.0781, "endY": 359.4491, "lineWidth": 10, "primitiveId": "22dbc317ead9db43"}, {"primitiveType": "Line", "net": "GND", "layer": 1, "startX": 760.0781, "startY": 359.4491, "endX": 670.4683, "endY": 269.8393, "lineWidth": 10, "primitiveId": "13edf4c8c46956be"}, {"primitiveType": "Line", "net": "GND", "layer": 1, "startX": 670.4683, "startY": 269.8393, "endX": 670.4683, "endY": 219.99940000000004, "lineWidth": 10, "primitiveId": "15a02ff5c8ce28da"}, {"primitiveType": "Line", "net": "LED_A", "layer": 1, "startX": 970.3375, "startY": 219.99940000000004, "endX": 729.5281, "endY": 219.99940000000004, "lineWidth": 10, "primitiveId": "3d212b3831918e1e"}, {"primitiveType": "Line", "net": "3V3", "layer": 1, "startX": 816.9279, "startY": 449.9989, "endX": 960.6276, "endY": 449.9989, "lineWidth": 10, "primitiveId": "b5e74e9934b5f115"}, {"primitiveType": "Line", "net": "3V3", "layer": 1, "startX": 816.9279, "startY": 449.9989, "endX": 583.0685, "endY": 449.9989, "lineWidth": 10, "primitiveId": "0e6e67cb964f6824"}, {"primitiveType": "Line", "net": "3V3", "layer": 1, "startX": 960.6276, "startY": 449.9989, "endX": 960.6276, "endY": 289.0293, "lineWidth": 10, "primitiveId": "c2f1538aa937005e"}, {"primitiveType": "Line", "net": "3V3", "layer": 1, "startX": 960.6276, "startY": 289.0293, "endX": 1029.6574, "endY": 219.99940000000004, "lineWidth": 10, "primitiveId": "1185632830d05909"}, {"primitiveType": "Line", "net": "5V", "layer": 1, "startX": 816.9279, "startY": 540.5486, "endX": 756.5581, "endY": 540.5486, "lineWidth": 10, "primitiveId": "763bb9ee95ea8d02"}, {"primitiveType": "Line", "net": "5V", "layer": 1, "startX": 756.5581, "startY": 540.5486, "endX": 749.4881, "endY": 547.6186, "lineWidth": 10, "primitiveId": "20cc0a9777dae7a0"}, {"primitiveType": "Line", "net": "5V", "layer": 1, "startX": 749.4881, "startY": 547.6186, "endX": 458.2488, "endY": 547.6186, "lineWidth": 10, "primitiveId": "f9195ea6503cd7a3"}, {"primitiveType": "Line", "net": "5V", "layer": 1, "startX": 458.2488, "startY": 547.6186, "endX": 360.6291, "endY": 449.9989, "lineWidth": 10, "primitiveId": "23bef2761c76e620"}, {"primitiveType": "Line", "net": "GND", "layer": 1, "startX": 199.9995, "startY": 449.9989, "endX": 239.0194, "endY": 410.9789999999999, "lineWidth": 10, "primitiveId": "fede3a5ee93d285c"}, {"primitiveType": "Line", "net": "GND", "layer": 1, "startX": 239.0194, "startY": 410.9789999999999, "endX": 400.349, "endY": 410.9789999999999, "lineWidth": 10, "primitiveId": "81c3677485b7e53f"}, {"primitiveType": "Line", "net": "GND", "layer": 1, "startX": 400.349, "startY": 410.9789999999999, "endX": 439.3689, "endY": 449.9989, "lineWidth": 10, "primitiveId": "b3a2912da25aa4fc"}, {"primitiveType": "Line", "net": "GND", "layer": 1, "startX": 439.3689, "startY": 449.9989, "endX": 669.3683, "endY": 219.99940000000004, "lineWidth": 10, "primitiveId": "81b06f4f657350bd"}, {"primitiveType": "Line", "net": "GND", "layer": 1, "startX": 669.3683, "startY": 219.99940000000004, "endX": 670.4683, "endY": 219.99940000000004, "lineWidth": 10, "primitiveId": "8732ad2c430de3d9"}, {"primitiveType": "Line", "net": "GND", "layer": 1, "startX": 670.4683, "startY": 219.99940000000004, "endX": 700.0182, "endY": 190.4495, "lineWidth": 10, "primitiveId": "343c7ccff109872b"}, {"primitiveType": "Line", "net": "GND", "layer": 1, "startX": 700.0182, "startY": 190.4495, "endX": 1055.1673, "endY": 190.4495, "lineWidth": 10, "primitiveId": "76c96a26a60c578f"}, {"primitiveType": "Line", "net": "GND", "layer": 1, "startX": 1055.1673, "startY": 190.4495, "endX": 1058.0773, "endY": 193.3595, "lineWidth": 10, "primitiveId": "9b823394e468d91e"}, {"primitiveType": "Line", "net": "GND", "layer": 1, "startX": 1058.0773, "startY": 193.3595, "endX": 1058.0773, "endY": 431.2889, "lineWidth": 10, "primitiveId": "b7b8c82d57e9f1db"}, {"primitiveType": "Line", "net": "GND", "layer": 1, "startX": 1058.0773, "startY": 431.2889, "endX": 1039.3674, "endY": 449.9989, "lineWidth": 10, "primitiveId": "dce4820b35abd4ef"}, {"primitiveType": "Line", "net": "5V", "layer": 1, "startX": 99.99970000000002, "startY": 449.9989, "endX": 152.6996, "endY": 502.6987, "lineWidth": 10, "primitiveId": "acda00b0867cf357"}, {"primitiveType": "Line", "net": "5V", "layer": 1, "startX": 152.6996, "startY": 502.6987, "endX": 307.9292, "endY": 502.6987, "lineWidth": 10, "primitiveId": "0c5a2f559886dae0"}, {"primitiveType": "Line", "net": "5V", "layer": 1, "startX": 307.9292, "startY": 502.6987, "endX": 360.6291, "endY": 449.9989, "lineWidth": 10, "primitiveId": "57f3cae101ea7279"}], "vias": [], "arcs": [], "polylines": [{"primitiveType": "Polyline", "net": null, "layer": 11, "polygon": {"polygon": [0, 0, "L", 0, 900, 1400, 900, 1400, 0, 0, 0]}, "lineWidth": 10, "primitiveId": "4182563ba02552c6"}], "fills": [], "pours": [], "poureds": [], "regions": []}
 '''.strip()
@@ -221,7 +222,7 @@ def make_bom_b64(
 
 
 def make_raw(**overrides: Any) -> dict[str, Any]:
-    """构造符合 l1.judge、l2.run、l3.run、l4.run 与 l6.run 要求的原始采集数据。"""
+    """构造符合 l1.judge、l2.run、l3.run、l4.run、l5.run 与 l6.run 要求的原始采集数据。"""
     raw: dict[str, Any] = {
         "version": "4.1.124",
         "schematics": [{"name": "Sch1", "page": "P1", "violations": []}],
@@ -329,9 +330,9 @@ def assert_call_sequence(calls_log: Path, *, expect_stop: bool = True) -> list[s
     return lines
 
 
-def assert_pack_v7_semantics(pack: dict[str, Any]) -> None:
-    """校验证据包 schema_version=7、顶层字段顺序、note 及无 [NOT_RUN]/[HUMAN_ECO] 前缀。"""
-    assert pack["schema_version"] == 7
+def assert_pack_v8_semantics(pack: dict[str, Any]) -> None:
+    """校验证据包 schema_version=8、顶层字段顺序、note 及无 [NOT_RUN]/[HUMAN_ECO] 前缀。"""
+    assert pack["schema_version"] == 8
     assert pack["note"] == EVIDENCE_NOTE
     keys = list(pack.keys())
     verdict_idx = keys.index("verdict")
@@ -384,8 +385,8 @@ def test_verify_l1_pass_is_conditional_with_unimplemented_layers(
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
 
     expected_not_run = [f"{code} {name}" for code, name in UNIMPLEMENTED_LAYERS]
-    assert [code for code, _ in UNIMPLEMENTED_LAYERS] == ["L5", "L8"]
-    assert len(expected_not_run) == 2
+    assert [code for code, _ in UNIMPLEMENTED_LAYERS] == ["L8"]
+    assert len(expected_not_run) == 1
     assert decision.verdict is Verdict.CONDITIONAL
     assert decision.reasons == []
     assert decision.human_eco == []
@@ -394,11 +395,12 @@ def test_verify_l1_pass_is_conditional_with_unimplemented_layers(
     assert decision.not_run == expected_not_run
     assert all("L7" not in item for item in decision.not_run)
     assert all("L6" not in item for item in decision.not_run)
+    assert all("L5" not in item for item in decision.not_run)
     assert all("L4" not in item for item in decision.not_run)
     assert all("L3" not in item for item in decision.not_run)
     assert all("L2" not in item for item in decision.not_run)
 
-    assert_pack_v7_semantics(pack)
+    assert_pack_v8_semantics(pack)
     assert pack["verdict"] == "CONDITIONAL"
     assert pack["blocking_reasons"] == []
     assert pack["human_eco"] == []
@@ -433,6 +435,13 @@ def test_verify_l1_pass_is_conditional_with_unimplemented_layers(
     assert l4_layer["reasons"] == []
     assert l4_layer["note"] == "仅一个电压组，无需隔离对"
     assert isinstance(l4_layer["net_pairs"], list) and len(l4_layer["net_pairs"]) > 0
+    l5_layer = pack["layers"]["L5"]
+    assert l5_layer["status"] == "PASS"
+    assert l5_layer["required"] is True
+    assert l5_layer["name"] == "I²R 估算"
+    assert l5_layer["reasons"] == []
+    assert l5_layer["conditionals"] == []
+    assert isinstance(l5_layer["rows"], list) and len(l5_layer["rows"]) == 4
     l6_layer = pack["layers"]["L6"]
     assert l6_layer["status"] == "PASS"
     assert l6_layer["required"] is True
@@ -490,7 +499,7 @@ def test_verify_l1_warn_only_is_conditional(
     assert decision.not_run == expected_not_run
     assert all("L7" not in item for item in decision.not_run)
 
-    assert_pack_v7_semantics(pack)
+    assert_pack_v8_semantics(pack)
     assert pack["verdict"] == "CONDITIONAL"
     assert pack["blocking_reasons"] == []
     assert pack["human_eco"] == []
@@ -505,6 +514,7 @@ def test_verify_l1_warn_only_is_conditional(
     assert pack["layers"]["L2"]["status"] == "PASS"
     assert pack["layers"]["L3"]["status"] == "WARN"
     assert pack["layers"]["L4"]["status"] == "PASS"
+    assert pack["layers"]["L5"]["status"] == "PASS"
     assert pack["layers"]["L6"]["status"] == "PASS"
     assert pack["layers"]["L6"]["kill_rate"] == 1.0
     assert pack["layers"]["L7"]["required"] is False
@@ -603,11 +613,11 @@ def test_verify_blocked_scenarios_and_always_cleanup(
     assert decision.human_eco == []
     assert decision.conditionals == expected_conditionals
     assert decision.not_run == expected_not_run
-    assert len(decision.not_run) == 2
+    assert len(decision.not_run) == 1
     assert any("[L1]" in reason for reason in decision.reasons)
     assert any(expected_substr in reason for reason in decision.reasons)
 
-    assert_pack_v7_semantics(pack)
+    assert_pack_v8_semantics(pack)
     assert pack["verdict"] == "BLOCKED"
     assert pack["layers"]["L1"]["status"] == expected_l1_status
     assert pack["layers"]["L1"]["conditionals"] == []
@@ -616,7 +626,7 @@ def test_verify_blocked_scenarios_and_always_cleanup(
     assert pack["human_eco"] == []
     assert pack["conditionals"] == expected_conditionals
     assert pack["not_run"] == expected_not_run
-    assert len(pack["not_run"]) == 2
+    assert len(pack["not_run"]) == 1
     assert pack["project"]["unchanged"] is True
 
     assert_call_sequence(calls_log, expect_stop=True)
@@ -633,15 +643,17 @@ def test_verify_missing_spec_is_blocked_with_l2_error(
 
     assert decision.verdict is Verdict.BLOCKED
     assert any("[L2]" in r for r in decision.reasons)
-    assert_pack_v7_semantics(pack)
+    assert_pack_v8_semantics(pack)
     assert pack["layers"]["L1"]["status"] == "PASS"
     assert pack["layers"]["L2"]["status"] == "ERROR"
     assert pack["layers"]["L3"]["status"] == "ERROR"
     assert pack["layers"]["L4"]["status"] == "ERROR"
+    assert pack["layers"]["L5"]["status"] == "ERROR"
     assert pack["layers"]["L6"]["status"] == "ERROR"
     assert any("[L2]" in r for r in pack["blocking_reasons"])
     assert any("[L3]" in r for r in pack["blocking_reasons"])
     assert any("[L4]" in r for r in pack["blocking_reasons"])
+    assert any("[L5]" in r for r in pack["blocking_reasons"])
     assert any("[L6]" in r for r in pack["blocking_reasons"])
     assert_call_sequence(calls_log, expect_stop=True)
 
@@ -662,11 +674,12 @@ def test_verify_spec_missing_l3_is_blocked(
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
 
     assert decision.verdict is Verdict.BLOCKED
-    assert_pack_v7_semantics(pack)
+    assert_pack_v8_semantics(pack)
     assert pack["layers"]["L1"]["status"] == "PASS"
     assert pack["layers"]["L2"]["status"] == "PASS"
     assert pack["layers"]["L3"]["status"] == "ERROR"
     assert pack["layers"]["L4"]["status"] == "PASS"
+    assert pack["layers"]["L5"]["status"] == "PASS"
     assert pack["layers"]["L6"]["status"] == "ERROR"
     assert any("[L3]" in r for r in pack["blocking_reasons"])
     assert_call_sequence(calls_log, expect_stop=True)
@@ -683,11 +696,12 @@ def test_verify_enet_errors_is_blocked_without_breaking_l1(
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
 
     assert decision.verdict is Verdict.BLOCKED
-    assert_pack_v7_semantics(pack)
+    assert_pack_v8_semantics(pack)
     assert pack["layers"]["L1"]["status"] == "PASS"
     assert pack["layers"]["L2"]["status"] == "ERROR"
     assert pack["layers"]["L3"]["status"] == "ERROR"
     assert pack["layers"]["L4"]["status"] == "PASS"
+    assert pack["layers"]["L5"]["status"] == "PASS"
     assert pack["layers"]["L6"]["status"] == "ERROR"
     assert any("[L2]" in r and "导出网表失败" in r for r in pack["blocking_reasons"])
     assert_call_sequence(calls_log, expect_stop=True)
@@ -705,14 +719,16 @@ def test_verify_empty_pcb_geometry_is_blocked_with_l4_error(
 
     assert decision.verdict is Verdict.BLOCKED
     assert any("[L4]" in r for r in decision.reasons)
-    assert_pack_v7_semantics(pack)
+    assert_pack_v8_semantics(pack)
     assert pack["verdict"] == "BLOCKED"
     assert pack["layers"]["L1"]["status"] == "PASS"
     assert pack["layers"]["L2"]["status"] == "PASS"
     assert pack["layers"]["L3"]["status"] == "WARN"
     assert pack["layers"]["L4"]["status"] == "ERROR"
+    assert pack["layers"]["L5"]["status"] == "ERROR"
     assert pack["layers"]["L6"]["status"] == "ERROR"
     assert any("[L4]" in r for r in pack["blocking_reasons"])
+    assert any("[L5]" in r for r in pack["blocking_reasons"])
     assert_call_sequence(calls_log, expect_stop=True)
 
 
@@ -735,8 +751,9 @@ def test_verify_l6_fail_is_unverified_checker(
 
     assert decision.verdict is Verdict.UNVERIFIED_CHECKER
     assert any("[UNVERIFIED_CHECKER]" in r for r in decision.reasons)
-    assert_pack_v7_semantics(pack)
+    assert_pack_v8_semantics(pack)
     assert pack["verdict"] == "UNVERIFIED_CHECKER"
+    assert pack["layers"]["L5"]["status"] == "PASS"
     assert pack["layers"]["L6"]["status"] == "FAIL"
     assert pack["layers"]["L6"]["kill_rate"] == 0.75
     assert pack["layers"]["L6"]["min_kill_rate"] == 1.0
@@ -755,7 +772,7 @@ def test_verify_skips_stop_when_lceda_server_preexisting(
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
 
     assert decision.verdict is Verdict.CONDITIONAL
-    assert_pack_v7_semantics(pack)
+    assert_pack_v8_semantics(pack)
     cleanup = pack["layers"]["L1"]["cleanup"]
     assert cleanup["server_preexisting"] is True
     assert cleanup["session_close"] == "ok"
@@ -775,7 +792,7 @@ def test_verify_stops_lceda_when_server_started_by_verify(
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
 
     assert decision.verdict is Verdict.CONDITIONAL
-    assert_pack_v7_semantics(pack)
+    assert_pack_v8_semantics(pack)
     cleanup = pack["layers"]["L1"]["cleanup"]
     assert cleanup["server_preexisting"] is False
     assert cleanup["session_close"] == "ok"
@@ -796,6 +813,7 @@ def test_verify_without_lceda_in_path_is_env_not_ready(
         L2_LAYER_LABEL,
         L3_LAYER_LABEL,
         L4_LAYER_LABEL,
+        L5_LAYER_LABEL,
         L6_LAYER_LABEL,
         *(f"{code} {name}" for code, name in UNIMPLEMENTED_LAYERS),
     ]
@@ -809,10 +827,11 @@ def test_verify_without_lceda_in_path_is_env_not_ready(
     assert decision.not_run[1] == "L2 ngspice 仿真"
     assert decision.not_run[2] == "L3 降额"
     assert decision.not_run[3] == "L4 爬电/电气间隙"
-    assert decision.not_run[4] == "L6 变异击杀率"
+    assert decision.not_run[4] == "L5 I²R 估算"
+    assert decision.not_run[5] == "L6 变异击杀率"
     assert len(decision.not_run) == 7
 
-    assert_pack_v7_semantics(pack)
+    assert_pack_v8_semantics(pack)
     assert pack["verdict"] == "ENV_NOT_READY"
     assert pack["blocking_reasons"] == decision.reasons
     assert pack["human_eco"] == []
@@ -822,7 +841,8 @@ def test_verify_without_lceda_in_path_is_env_not_ready(
     assert pack["not_run"][1] == "L2 ngspice 仿真"
     assert pack["not_run"][2] == "L3 降额"
     assert pack["not_run"][3] == "L4 爬电/电气间隙"
-    assert pack["not_run"][4] == "L6 变异击杀率"
+    assert pack["not_run"][4] == "L5 I²R 估算"
+    assert pack["not_run"][5] == "L6 变异击杀率"
     assert len(pack["not_run"]) == 7
     assert pack["layers"]["L1"]["status"] == "NOT_RUN"
     assert pack["layers"]["L2"]["status"] == "NOT_RUN"
@@ -834,6 +854,13 @@ def test_verify_without_lceda_in_path_is_env_not_ready(
         "required": True,
         "name": "爬电/电气间隙",
         "reasons": [],
+    }
+    assert pack["layers"]["L5"] == {
+        "status": "NOT_RUN",
+        "required": True,
+        "name": "I²R 估算",
+        "reasons": [],
+        "conditionals": [],
     }
     assert pack["layers"]["L6"] == {
         "status": "NOT_RUN",
@@ -891,7 +918,7 @@ def test_verify_protects_original_project_from_mutation(
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
 
     assert decision.verdict is Verdict.CONDITIONAL
-    assert_pack_v7_semantics(pack)
+    assert_pack_v8_semantics(pack)
     assert (tmp_path / "opened_path.txt").read_text(encoding="utf-8") != str(proj.resolve())
     assert int((tmp_path / "mutated_size.txt").read_text(encoding="utf-8")) > len(orig_bytes)
     assert proj.read_bytes() == orig_bytes
@@ -921,11 +948,12 @@ def test_cli_verify_conditional_exits_with_code_1(
     assert pack_path == pack_files[0].resolve()
 
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
-    assert_pack_v7_semantics(pack)
+    assert_pack_v8_semantics(pack)
     assert verdict == "CONDITIONAL"
     assert pack["layers"]["L2"]["status"] == "PASS"
     assert pack["layers"]["L3"]["status"] == "WARN"
     assert pack["layers"]["L4"]["status"] == "PASS"
+    assert pack["layers"]["L5"]["status"] == "PASS"
     assert pack["layers"]["L6"]["status"] == "PASS"
     assert pack["layers"]["L6"]["kill_rate"] == 1.0
     assert list(sections.keys()) == ["灰区项：", "未执行（必需）："]
@@ -959,7 +987,7 @@ def test_cli_verify_explicit_spec_option(
     assert exc.value.code == 1
     verdict, _, pack_path = parse_cli_verify_output(capsys.readouterr().out)
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
-    assert_pack_v7_semantics(pack)
+    assert_pack_v8_semantics(pack)
     assert verdict == "CONDITIONAL"
     assert pack["layers"]["L2"]["status"] == "PASS"
     assert pack["layers"]["L2"]["spec_path"] == str(external_spec.resolve())
@@ -967,6 +995,8 @@ def test_cli_verify_explicit_spec_option(
     assert pack["layers"]["L3"]["spec_path"] == str(external_spec.resolve())
     assert pack["layers"]["L4"]["status"] == "PASS"
     assert pack["layers"]["L4"]["spec_path"] == str(external_spec.resolve())
+    assert pack["layers"]["L5"]["status"] == "PASS"
+    assert pack["layers"]["L5"]["spec_path"] == str(external_spec.resolve())
     assert pack["layers"]["L6"]["status"] == "PASS"
     assert pack["layers"]["L6"]["spec_path"] == str(external_spec.resolve())
 
@@ -1032,7 +1062,7 @@ def test_cli_verify_output_matches_evidence_pack_sections(
     assert pack_path == pack_files[0].resolve()
 
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
-    assert_pack_v7_semantics(pack)
+    assert_pack_v8_semantics(pack)
     assert verdict == pack["verdict"] == expected_verdict
     assert list(sections.keys()) == expected_titles
     for title, pack_key in CLI_SECTIONS:
@@ -1116,7 +1146,7 @@ def test_cli_verify_human_eco_output_and_evidence_pack_order(
     assert pack_path == pack_files[0].resolve()
 
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
-    assert_pack_v7_semantics(pack)
+    assert_pack_v8_semantics(pack)
     assert verdict == pack["verdict"] == expected_verdict
     assert pack["blocking_reasons"] == reasons
     assert pack["human_eco"] == human_eco

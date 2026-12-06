@@ -138,6 +138,29 @@ l4:
     lv: [5V, 3V3, GND, LED_A]
   pairs: []
 
+l5:
+  copper_thickness_mm:              # 案例设定值：两层均 1oz（0.035mm），不解析工程文件
+    1: 0.035
+    2: 0.035
+  copper_thickness_source: 案例设定值（1oz）
+  nets:
+    - net: 5V
+      current_a: 0.01156
+      nominal_v: 5.0
+      basis: LED 支路 1.56mA（I_D1 断言上限 1.3mA×1.2）+ U1 静态电流手册最大值 10mA（与 L3 U1 Pd 口径一致）= 11.56mA
+    - net: GND
+      current_a: 0.01156
+      nominal_v: 5.0
+      basis: 回流电流同 5V（1.56mA + 10mA = 11.56mA）；压降百分比以供电电压 5.0V 为基准（GND 标称 0V 无法作基准）
+    - net: 3V3
+      current_a: 0.00156
+      nominal_v: 3.3
+      basis: LED 支路 1.56mA（I_D1 断言上限 1.3mA×1.2）
+    - net: LED_A
+      current_a: 0.00156
+      nominal_v: 2.0
+      basis: LED 支路 1.56mA；标称电压取 L2 工作点（3.3V − 1.3mA×1kΩ ≈ 2.0V）
+
 l6:
   min_kill_rate: 1.0                # 用户设定：每个适用变异都必须被抓到
   note: 变异在内存中对采集数据（.enet、BOM、PCB 几何）施加并重跑 L1–L4 判定；未修改真实工程，未用 lceda-pro 重跑（暂缓）

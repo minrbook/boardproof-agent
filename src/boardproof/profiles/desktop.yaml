@@ -180,3 +180,12 @@ connector:
       table: "Section C2 Table 5 CONNECTOR DERATING REQUIREMENTS，Temperature「Rated maximum temperature, less 25°C」"
       pdf_page: 100
       section_page: "Page 54 of 54"
+
+l5:
+  max_drop_pct:
+    value: 1.0
+    source: 用户设定
+    note: 压降不超过该网络标称电压（spec l5.nets[].nominal_v）的 1%
+  max_current_density_a_per_mm2:
+    value: 20
+    source: 用户设定
