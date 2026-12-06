@@ -1,4 +1,4 @@
-"""工程验证主流程：路径解析、前置检查、隔离副本采集、L1–L4 判定、仲裁与证据包落盘。"""
+"""工程验证主流程：路径解析、前置检查、隔离副本采集、L1–L4 与 L6 判定、仲裁与证据包落盘。"""
 
 import dataclasses
 from datetime import datetime
@@ -10,7 +10,7 @@ import shutil
 import tempfile
 from typing import Any
 
-from boardproof import l1, l2, l3, l4, lceda
+from boardproof import l1, l2, l3, l4, l6, lceda
 from boardproof.doctor import run_doctor
 from boardproof.verdict_arbiter import Decision, Evidence, arbitrate
 
@@ -20,17 +20,17 @@ L1_LAYER_LABEL = "L1 官方 ERC/DRC"
 L2_LAYER_LABEL = "L2 ngspice 仿真"
 L3_LAYER_LABEL = "L3 降额"
 L4_LAYER_LABEL = "L4 爬电/电气间隙"
+L6_LAYER_LABEL = "L6 变异击杀率"
 
-# 默认档位下 L5、L6、L8 尚未实现，按规则 A 列为必需但未执行层；L7 默认非必需。
+# 默认档位下 L5、L8 尚未实现，按规则 A 列为必需但未执行层；L7 默认非必需。
 # 严格模式下 L7 必需，--skip-llm 仅在严格模式下使其列入 not_run、结论最高 CONDITIONAL；待做 --profile 时实现。
 UNIMPLEMENTED_LAYERS: tuple[tuple[str, str], ...] = (
     ("L5", "I²R 估算"),
-    ("L6", "变异击杀率"),
     ("L8", "追溯证书"),
 )
 
 EVIDENCE_NOTE = (
-    "已实现 L1–L4；L5、L6、L8 必需但未执行（规则 A）；"
+    "已实现 L1–L4、L6；L5、L8 必需但未执行（规则 A）；"
     "L7 默认非必需，严格模式下必需（严格模式待 --profile 实现）"
 )
 
@@ -101,16 +101,38 @@ def project_hash(root_dir_or_file: Path) -> str:
     return outer.hexdigest()
 
 
-def _build_unimplemented_layers() -> dict[str, dict[str, Any]]:
-    layers: dict[str, dict[str, Any]] = {}
-    for code, name in UNIMPLEMENTED_LAYERS:
-        if code == "L8":
-            layers["L7"] = {
-                "status": "NOT_RUN",
-                "required": False,
-                "name": "多模型台账",
-            }
-        layers[code] = {"status": "NOT_RUN", "required": True, "name": name}
+def _build_layers(
+    l1_layer: dict[str, Any],
+    l2_layer: dict[str, Any],
+    l3_layer: dict[str, Any],
+    l4_layer: dict[str, Any],
+    l6_layer: dict[str, Any],
+) -> dict[str, dict[str, Any]]:
+    unimplemented = dict(UNIMPLEMENTED_LAYERS)
+    layers: dict[str, dict[str, Any]] = {
+        "L1": l1_layer,
+        "L2": l2_layer,
+        "L3": l3_layer,
+        "L4": l4_layer,
+    }
+    if "L5" in unimplemented:
+        layers["L5"] = {
+            "status": "NOT_RUN",
+            "required": True,
+            "name": unimplemented["L5"],
+        }
+    layers["L6"] = l6_layer
+    layers["L7"] = {
+        "status": "NOT_RUN",
+        "required": False,
+        "name": "多模型台账",
+    }
+    if "L8" in unimplemented:
+        layers["L8"] = {
+            "status": "NOT_RUN",
+            "required": True,
+            "name": unimplemented["L8"],
+        }
     return layers
 
 
@@ -125,6 +147,7 @@ def _write_evidence_pack(
     l2_layer: dict[str, Any],
     l3_layer: dict[str, Any],
     l4_layer: dict[str, Any],
+    l6_layer: dict[str, Any],
     decision: Decision,
 ) -> Path:
     now = datetime.now().astimezone()
@@ -134,7 +157,7 @@ def _write_evidence_pack(
     pack_path = (pack_dir / "trust_evidence_pack.json").resolve()
 
     pack: dict[str, Any] = {
-        "schema_version": 6,
+        "schema_version": 7,
         "generated_at": now.isoformat(timespec="seconds"),
         "project": {
             "path": str(project_path),
@@ -146,13 +169,13 @@ def _write_evidence_pack(
         "tools": {
             "lceda_pro_version": lceda_pro_version,
         },
-        "layers": {
-            "L1": l1_layer,
-            "L2": l2_layer,
-            "L3": l3_layer,
-            "L4": l4_layer,
-            **_build_unimplemented_layers(),
-        },
+        "layers": _build_layers(
+            l1_layer=l1_layer,
+            l2_layer=l2_layer,
+            l3_layer=l3_layer,
+            l4_layer=l4_layer,
+            l6_layer=l6_layer,
+        ),
         "verdict": decision.verdict.value,
         "blocking_reasons": list(decision.reasons),
         "human_eco": list(decision.human_eco),
@@ -180,7 +203,7 @@ def run_verify(
     # 前置检查：verify 自行启动会话，要求 lceda-pro 与 ngspice 均可用。
     env_decision = run_doctor(need_session=False, tools=("lceda-pro", "ngspice"))
     if env_decision is not None:
-        # 环境前置失败时 L1–L4 与未实现层均未执行，一并列入 not_run。
+        # 环境前置失败时 L1–L4、L6 与未实现层均未执行，一并列入 not_run。
         env_decision = dataclasses.replace(
             env_decision,
             not_run=[
@@ -188,6 +211,7 @@ def run_verify(
                 L2_LAYER_LABEL,
                 L3_LAYER_LABEL,
                 L4_LAYER_LABEL,
+                L6_LAYER_LABEL,
                 *(f"{code} {name}" for code, name in UNIMPLEMENTED_LAYERS),
             ],
         )
@@ -218,6 +242,15 @@ def run_verify(
             "name": "爬电/电气间隙",
             "reasons": [],
         }
+        l6_not_run = {
+            "status": "NOT_RUN",
+            "required": True,
+            "name": "变异自证",
+            "reasons": [],
+            "conditionals": [],
+            "min_kill_rate": None,
+            "kill_rate": None,
+        }
         pack_path = _write_evidence_pack(
             out_dir=out_dir,
             project_path=project_path,
@@ -229,11 +262,12 @@ def run_verify(
             l2_layer=l2_not_run,
             l3_layer=l3_not_run,
             l4_layer=l4_not_run,
+            l6_layer=l6_not_run,
             decision=env_decision,
         )
         return env_decision, pack_path
 
-    # 解析验收规格文件路径：未显式传入时默认查找工程目录下 acceptance_spec.yaml，缺失则交由 L2/L3/L4 判 ERROR。
+    # 解析验收规格文件路径：未显式传入时默认查找工程目录下 acceptance_spec.yaml，缺失则交由 L2/L3/L4/L6 判 ERROR。
     resolved_spec_path: Path | None
     if spec_path is not None:
         resolved_spec_path = Path(spec_path).expanduser().resolve()
@@ -299,6 +333,11 @@ def run_verify(
         resolved_spec_path,
         raw_dict.get("geometry_errors"),
     )
+    l6_result = l6.run(
+        raw_dict,
+        resolved_spec_path,
+        lambda: project_hash(hash_target),
+    )
     sha256_after = project_hash(hash_target)
 
     l1_passed = l1_result.status in ("PASS", "WARN")
@@ -329,6 +368,15 @@ def run_verify(
     elif l4_result.status == "ERROR":
         layer_errors.extend(l4_result.reasons)
 
+    if l6_result.status == "ERROR":
+        layer_errors.extend(l6_result.reasons)
+        min_kill_rate = None
+        kill_rate = None
+    else:
+        min_kill_rate = l6_result.min_kill_rate
+        kill_rate = l6_result.kill_rate
+    conditionals.extend(l6_result.conditionals)
+
     not_run = [f"{code} {name}" for code, name in UNIMPLEMENTED_LAYERS]
     evidence = Evidence(
         l1_passed=l1_passed,
@@ -336,7 +384,8 @@ def run_verify(
         layer_errors=layer_errors,
         conditionals=conditionals,
         not_run=not_run,
-        min_kill_rate=None,
+        min_kill_rate=min_kill_rate,
+        kill_rate=kill_rate,
     )
 
     decision = arbitrate(evidence)
@@ -369,6 +418,16 @@ def run_verify(
         "reasons": list(l4_result.reasons),
         **l4_result.details,
     }
+    l6_layer = {
+        "status": l6_result.status,
+        "required": True,
+        "name": "变异自证",
+        "reasons": list(l6_result.reasons),
+        "conditionals": list(l6_result.conditionals),
+        "min_kill_rate": l6_result.min_kill_rate,
+        "kill_rate": l6_result.kill_rate,
+        **l6_result.details,
+    }
     pack_path = _write_evidence_pack(
         out_dir=out_dir,
         project_path=project_path,
@@ -380,6 +439,7 @@ def run_verify(
         l2_layer=l2_layer,
         l3_layer=l3_layer,
         l4_layer=l4_layer,
+        l6_layer=l6_layer,
         decision=decision,
     )
     return decision, pack_path

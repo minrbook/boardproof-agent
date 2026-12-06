@@ -137,3 +137,33 @@ l4:
   groups:
     lv: [5V, 3V3, GND, LED_A]
   pairs: []
+
+l6:
+  min_kill_rate: 1.0                # 用户设定：每个适用变异都必须被抓到
+  note: 变异在内存中对采集数据（.enet、BOM、PCB 几何）施加并重跑 L1–L4 判定；未修改真实工程，未用 lceda-pro 重跑（暂缓）
+  mutants:
+    - id: M1_NET_OPEN
+      category: net_open
+      summary: 断开 D1 阳极（LED 开路）
+      target: {designator: D1, pin: "1"}
+      expected_layer: L2
+    - id: M2_CAP_UNDERRATED
+      category: attr_set
+      summary: C1 额定电压 25V 改为 4V（低于 5V 工作电压）
+      target: {designator: C1, attr: Voltage Rating, value: 4V}
+      expected_layer: L3
+    - id: M3_CLEARANCE_SHRINK
+      category: clearance_shrink
+      summary: 缩小隔离电压组之间的间距
+      expected_layer: L4
+      not_applicable: 本案例只有一个电压组（lv），没有需要判定的隔离对，L4 无可变异对象；L4 判定能力由合成几何测试用例证明（tests/test_l4.py）
+    - id: M4_BOM_NO_LCSC
+      category: bom_clear_lcsc
+      summary: 去掉 R1 的立创编号
+      target: {designator: R1}
+      expected_layer: L1
+    - id: M5_CROSS_DOMAIN
+      category: net_move
+      summary: R1 由 3V3 错接到 5V（跨电压域错连）
+      target: {designator: R1, from_net: 3V3, to_net: 5V}
+      expected_layer: L2
