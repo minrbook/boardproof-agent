@@ -19,8 +19,8 @@ class LcedaError(RuntimeError):
 
 
 # 在 lceda-pro invoke 的 async 函数体中执行：
-# 一次调用完成版本读取、工程树轮询、全部原理图页 ERC/DRC、BOM 导出、.enet 网表导出与全部 PCB DRC。
-# L1 相关步骤失败记入 result.errors；网表导出失败单独记入 result.enet_errors，不影响 L1 判定。
+# 一次调用完成版本读取、工程树轮询、全部原理图页 ERC/DRC、BOM 导出、.enet 网表导出、全部 PCB DRC 与 PCB 几何采集。
+# L1 相关步骤失败记入 result.errors；网表导出失败单独记入 result.enet_errors，几何采集失败单独记入 result.geometry_errors，均不影响 L1 判定。
 COLLECT_JS = """
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -40,6 +40,8 @@ const result = {
   version: null,
   schematics: [],
   pcbs: [],
+  pcb_geometry: [],
+  geometry_errors: [],
   bom_b64: null,
   enet: null,
   enet_errors: [],
@@ -148,40 +150,86 @@ try {
   result.enet_errors.push(`导出网表失败：${String(e)}`);
 }
 
-// 5. 逐板检查 PCB DRC
+// 5. 逐板检查 PCB DRC 并采集 PCB 几何图元
 for (const pcb of pcbs) {
   const pcbName = pcb && pcb.name != null ? String(pcb.name) : '未命名PCB';
+  if (!pcb || !pcb.uuid) {
+    result.errors.push(`PCB「${pcbName}」缺少 uuid`);
+    result.geometry_errors.push(`PCB「${pcbName}」缺少 uuid，无法采集几何`);
+    continue;
+  }
   try {
-    if (!pcb || !pcb.uuid) {
-      result.errors.push(`PCB「${pcbName}」缺少 uuid`);
-      continue;
-    }
     await eda.dmt_EditorControl.openDocument(pcb.uuid);
+  } catch (e) {
+    const code = e && e.code ? `[${e.code}] ` : '';
+    result.errors.push(`PCB「${pcbName}」DRC 执行失败：${code}${String(e)}`);
+    result.geometry_errors.push(`PCB「${pcbName}」打开文档失败，无法采集几何：${code}${String(e)}`);
+    continue;
+  }
+
+  try {
     const report = await eda.pcb_Drc.checkDetailed({ includeGroups: false });
     if (!report || typeof report !== 'object') {
       result.errors.push(`PCB「${pcbName}」DRC 返回无效结果`);
-      continue;
-    }
-    if (!Array.isArray(report.violations)) {
+    } else if (!Array.isArray(report.violations)) {
       result.errors.push(`PCB「${pcbName}」DRC 缺少有效的 violations 列表`);
-      continue;
+    } else {
+      const violations = report.violations.map((v) => ({
+        ruleName: v && v.ruleName != null ? String(v.ruleName) : '',
+        errorType: v && v.errorType != null ? String(v.errorType) : '',
+        explanation: v && v.explanation != null ? String(v.explanation) : '',
+      }));
+      result.pcbs.push({
+        name: pcbName,
+        state: report.state != null ? String(report.state) : null,
+        totalCount: typeof report.totalCount === 'number' ? report.totalCount : null,
+        failedItems: typeof report.failedItems === 'number' ? report.failedItems : null,
+        violations,
+      });
     }
-    const violations = report.violations.map((v) => ({
-      ruleName: v && v.ruleName != null ? String(v.ruleName) : '',
-      errorType: v && v.errorType != null ? String(v.errorType) : '',
-      explanation: v && v.explanation != null ? String(v.explanation) : '',
-    }));
-    result.pcbs.push({
-      name: pcbName,
-      state: report.state != null ? String(report.state) : null,
-      totalCount: typeof report.totalCount === 'number' ? report.totalCount : null,
-      failedItems: typeof report.failedItems === 'number' ? report.failedItems : null,
-      violations,
-    });
   } catch (e) {
     const code = e && e.code ? `[${e.code}] ` : '';
     result.errors.push(`PCB「${pcbName}」DRC 执行失败：${code}${String(e)}`);
   }
+
+  // 采集当前 PCB 图元几何（供 L4；每个 getAll 独立 try/catch，失败不写入 result.errors）
+  const geom = {
+    name: pcbName,
+    uuid: String(pcb.uuid),
+    pads: [],
+    lines: [],
+    vias: [],
+    arcs: [],
+    polylines: [],
+    fills: [],
+    pours: [],
+    poureds: [],
+    regions: [],
+  };
+  const geomGetters = [
+    ['pads', () => eda.pcb_PrimitivePad.getAll()],
+    ['lines', () => eda.pcb_PrimitiveLine.getAll()],
+    ['vias', () => eda.pcb_PrimitiveVia.getAll()],
+    ['arcs', () => eda.pcb_PrimitiveArc.getAll()],
+    ['polylines', () => eda.pcb_PrimitivePolyline.getAll()],
+    ['fills', () => eda.pcb_PrimitiveFill.getAll()],
+    ['pours', () => eda.pcb_PrimitivePour.getAll()],
+    ['poureds', () => eda.pcb_PrimitivePoured.getAll()],
+    ['regions', () => eda.pcb_PrimitiveRegion.getAll()],
+  ];
+  for (const [key, getter] of geomGetters) {
+    try {
+      const rawItems = await getter();
+      if (!Array.isArray(rawItems)) {
+        result.geometry_errors.push(`PCB「${pcbName}」采集 ${key} 返回非数组结果`);
+      } else {
+        geom[key] = JSON.parse(JSON.stringify(rawItems));
+      }
+    } catch (e) {
+      result.geometry_errors.push(`PCB「${pcbName}」采集 ${key} 失败：${String(e)}`);
+    }
+  }
+  result.pcb_geometry.push(geom);
 }
 
 return result;
@@ -274,6 +322,8 @@ def collect(project_root_path: Path) -> dict[str, Any]:
         "version": None,
         "schematics": [],
         "pcbs": [],
+        "pcb_geometry": [],
+        "geometry_errors": [],
         "bom_b64": None,
         "enet": None,
         "enet_errors": [],

@@ -9,7 +9,7 @@ description = "BoardProof（板证）：面向嘉立创 EDA 工程的可信验�
 readme = "README.md"
 license = { text = "Apache-2.0" }
 requires-python = ">=3.11"
-dependencies = ["pyyaml>=6"]
+dependencies = ["pyyaml>=6", "shapely>=2", "networkx>=3"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]

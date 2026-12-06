@@ -126,3 +126,9 @@ l3:
         temp_max_c:
           value: 155
           source: {document: "UNI-ROYAL Thick Film Chip Resistors Data Sheet V.3（Feb.12,2019）", url: "https://datasheet.lcsc.com/datasheet/pdf/0a975aaa49b7c97f38a963127be4a823.pdf?productCode=C21190", location: "第 5 页 第 9 节 工作温度 -55℃~+155℃"}
+
+l4:
+  note: 案例 1 全部网络为 5V 及以下低压，只声明一个电压组；组间隔离对为空。L4 仍测量并记录所有异网间距，判 PASS（仅一个电压组，无需隔离对）。同组网间最小间距由 L1 的官方 PCB DRC 规则覆盖。
+  groups:
+    lv: [5V, 3V3, GND, LED_A]
+  pairs: []

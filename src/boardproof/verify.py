@@ -1,4 +1,4 @@
-"""工程验证主流程：路径解析、前置检查、隔离副本采集、L1/L2/L3 判定、仲裁与证据包落盘。"""
+"""工程验证主流程：路径解析、前置检查、隔离副本采集、L1–L4 判定、仲裁与证据包落盘。"""
 
 import dataclasses
 from datetime import datetime
@@ -10,7 +10,7 @@ import shutil
 import tempfile
 from typing import Any
 
-from boardproof import l1, l2, l3, lceda
+from boardproof import l1, l2, l3, l4, lceda
 from boardproof.doctor import run_doctor
 from boardproof.verdict_arbiter import Decision, Evidence, arbitrate
 
@@ -19,18 +19,18 @@ DEFAULT_OUT_DIR = "evidence_out"
 L1_LAYER_LABEL = "L1 官方 ERC/DRC"
 L2_LAYER_LABEL = "L2 ngspice 仿真"
 L3_LAYER_LABEL = "L3 降额"
+L4_LAYER_LABEL = "L4 爬电/电气间隙"
 
-# 默认档位下 L4–L6、L8 尚未实现，按规则 A 列为必需但未执行层；L7 默认非必需。
+# 默认档位下 L5、L6、L8 尚未实现，按规则 A 列为必需但未执行层；L7 默认非必需。
 # 严格模式下 L7 必需，--skip-llm 仅在严格模式下使其列入 not_run、结论最高 CONDITIONAL；待做 --profile 时实现。
 UNIMPLEMENTED_LAYERS: tuple[tuple[str, str], ...] = (
-    ("L4", "爬电/电气间隙"),
     ("L5", "I²R 估算"),
     ("L6", "变异击杀率"),
     ("L8", "追溯证书"),
 )
 
 EVIDENCE_NOTE = (
-    "已实现 L1、L2、L3；L4–L6、L8 必需但未执行（规则 A）；"
+    "已实现 L1–L4；L5、L6、L8 必需但未执行（规则 A）；"
     "L7 默认非必需，严格模式下必需（严格模式待 --profile 实现）"
 )
 
@@ -124,6 +124,7 @@ def _write_evidence_pack(
     l1_layer: dict[str, Any],
     l2_layer: dict[str, Any],
     l3_layer: dict[str, Any],
+    l4_layer: dict[str, Any],
     decision: Decision,
 ) -> Path:
     now = datetime.now().astimezone()
@@ -133,7 +134,7 @@ def _write_evidence_pack(
     pack_path = (pack_dir / "trust_evidence_pack.json").resolve()
 
     pack: dict[str, Any] = {
-        "schema_version": 5,
+        "schema_version": 6,
         "generated_at": now.isoformat(timespec="seconds"),
         "project": {
             "path": str(project_path),
@@ -149,6 +150,7 @@ def _write_evidence_pack(
             "L1": l1_layer,
             "L2": l2_layer,
             "L3": l3_layer,
+            "L4": l4_layer,
             **_build_unimplemented_layers(),
         },
         "verdict": decision.verdict.value,
@@ -178,13 +180,14 @@ def run_verify(
     # 前置检查：verify 自行启动会话，要求 lceda-pro 与 ngspice 均可用。
     env_decision = run_doctor(need_session=False, tools=("lceda-pro", "ngspice"))
     if env_decision is not None:
-        # 环境前置失败时 L1、L2、L3 与未实现层均未执行，一并列入 not_run。
+        # 环境前置失败时 L1–L4 与未实现层均未执行，一并列入 not_run。
         env_decision = dataclasses.replace(
             env_decision,
             not_run=[
                 L1_LAYER_LABEL,
                 L2_LAYER_LABEL,
                 L3_LAYER_LABEL,
+                L4_LAYER_LABEL,
                 *(f"{code} {name}" for code, name in UNIMPLEMENTED_LAYERS),
             ],
         )
@@ -209,6 +212,12 @@ def run_verify(
             "reasons": [],
             "conditionals": [],
         }
+        l4_not_run = {
+            "status": "NOT_RUN",
+            "required": True,
+            "name": "爬电/电气间隙",
+            "reasons": [],
+        }
         pack_path = _write_evidence_pack(
             out_dir=out_dir,
             project_path=project_path,
@@ -219,11 +228,12 @@ def run_verify(
             l1_layer=l1_not_run,
             l2_layer=l2_not_run,
             l3_layer=l3_not_run,
+            l4_layer=l4_not_run,
             decision=env_decision,
         )
         return env_decision, pack_path
 
-    # 解析验收规格文件路径：未显式传入时默认查找工程目录下 acceptance_spec.yaml，缺失则交由 L2/L3 判 ERROR。
+    # 解析验收规格文件路径：未显式传入时默认查找工程目录下 acceptance_spec.yaml，缺失则交由 L2/L3/L4 判 ERROR。
     resolved_spec_path: Path | None
     if spec_path is not None:
         resolved_spec_path = Path(spec_path).expanduser().resolve()
@@ -255,6 +265,8 @@ def run_verify(
                 "version": None,
                 "schematics": [],
                 "pcbs": [],
+                "pcb_geometry": [],
+                "geometry_errors": [err_text],
                 "bom_b64": None,
                 "enet": None,
                 "enet_errors": [err_text],
@@ -282,6 +294,11 @@ def run_verify(
         resolved_spec_path,
         l2_result,
     )
+    l4_result = l4.run(
+        raw_dict.get("pcb_geometry"),
+        resolved_spec_path,
+        raw_dict.get("geometry_errors"),
+    )
     sha256_after = project_hash(hash_target)
 
     l1_passed = l1_result.status in ("PASS", "WARN")
@@ -306,6 +323,11 @@ def run_verify(
         conditionals.extend(l3_result.conditionals)
     elif l3_result.status == "ERROR":
         layer_errors.extend(l3_result.reasons)
+
+    if l4_result.status == "FAIL":
+        blockers.extend(l4_result.reasons)
+    elif l4_result.status == "ERROR":
+        layer_errors.extend(l4_result.reasons)
 
     not_run = [f"{code} {name}" for code, name in UNIMPLEMENTED_LAYERS]
     evidence = Evidence(
@@ -340,6 +362,13 @@ def run_verify(
         "conditionals": list(l3_result.conditionals),
         **l3_result.details,
     }
+    l4_layer = {
+        "status": l4_result.status,
+        "required": True,
+        "name": "爬电/电气间隙",
+        "reasons": list(l4_result.reasons),
+        **l4_result.details,
+    }
     pack_path = _write_evidence_pack(
         out_dir=out_dir,
         project_path=project_path,
@@ -350,6 +379,7 @@ def run_verify(
         l1_layer=l1_layer,
         l2_layer=l2_layer,
         l3_layer=l3_layer,
+        l4_layer=l4_layer,
         decision=decision,
     )
     return decision, pack_path
