@@ -1,16 +1,15 @@
-"""工程验证主流程：路径解析、前置检查、隔离副本采集、L1–L6 判定、仲裁与证据包落盘。"""
+"""工程验证主流程：路径解析、前置检查、隔离副本采集、L1–L6 判定、仲裁与 L8 证据包原子落盘。"""
 
 import dataclasses
 from datetime import datetime
 import hashlib
-import json
 import os
 from pathlib import Path
 import shutil
 import tempfile
 from typing import Any
 
-from boardproof import l1, l2, l3, l4, l5, l6, lceda
+from boardproof import l1, l2, l3, l4, l5, l6, l8, lceda
 from boardproof.doctor import run_doctor
 from boardproof.verdict_arbiter import Decision, Evidence, arbitrate
 
@@ -23,14 +22,12 @@ L4_LAYER_LABEL = "L4 爬电/电气间隙"
 L5_LAYER_LABEL = "L5 I²R 估算"
 L6_LAYER_LABEL = "L6 变异击杀率"
 
-# 默认档位下 L8 尚未实现，按规则 A 列为必需但未执行层；L7 默认非必需。
+# 默认档位下 L1–L6、L8 均已实现，不再有未实现的必需层；L7 默认非必需。
 # 严格模式下 L7 必需，--skip-llm 仅在严格模式下使其列入 not_run、结论最高 CONDITIONAL；待做 --profile 时实现。
-UNIMPLEMENTED_LAYERS: tuple[tuple[str, str], ...] = (
-    ("L8", "追溯证书"),
-)
+UNIMPLEMENTED_LAYERS: tuple[tuple[str, str], ...] = ()
 
 EVIDENCE_NOTE = (
-    "已实现 L1–L6；L8 必需但未执行（规则 A）；"
+    "已实现 L1–L6、L8；"
     "L7 默认非必需，严格模式下必需（严格模式待 --profile 实现）"
 )
 
@@ -132,6 +129,32 @@ def _build_layers(
     return layers
 
 
+def _collect_artifacts(
+    resolved_spec_path: Path | None,
+    raw_enet: Any,
+    l2_layer: dict[str, Any],
+) -> dict[str, bytes]:
+    """收集可用原始工件原样字节；缺失项跳过不写入。"""
+    artifacts: dict[str, bytes] = {}
+    if resolved_spec_path is not None and resolved_spec_path.is_file():
+        try:
+            artifacts["acceptance_spec.yaml"] = resolved_spec_path.read_bytes()
+        except OSError:
+            pass
+    try:
+        profile_file = Path(l3.profile_path("desktop"))
+        if profile_file.is_file():
+            artifacts["profile_desktop.yaml"] = profile_file.read_bytes()
+    except Exception:
+        pass
+    if isinstance(raw_enet, str) and raw_enet:
+        artifacts["netlist.enet"] = raw_enet.encode("utf-8")
+    l2_netlist = l2_layer.get("netlist")
+    if isinstance(l2_netlist, str) and l2_netlist:
+        artifacts["l2_netlist.cir"] = l2_netlist.encode("utf-8")
+    return artifacts
+
+
 def _write_evidence_pack(
     out_dir: str | Path,
     project_path: Path,
@@ -146,15 +169,14 @@ def _write_evidence_pack(
     l5_layer: dict[str, Any],
     l6_layer: dict[str, Any],
     decision: Decision,
+    artifacts: dict[str, bytes] | None = None,
 ) -> Path:
     now = datetime.now().astimezone()
     stamp = now.strftime("%Y%m%d-%H%M%S")
-    pack_dir = Path(out_dir) / f"{project_path.stem}_{stamp}"
-    pack_dir.mkdir(parents=True, exist_ok=True)
-    pack_path = (pack_dir / "trust_evidence_pack.json").resolve()
+    dir_name = f"{project_path.stem}_{stamp}"
 
     pack: dict[str, Any] = {
-        "schema_version": 8,
+        "schema_version": 9,
         "generated_at": now.isoformat(timespec="seconds"),
         "project": {
             "path": str(project_path),
@@ -181,11 +203,12 @@ def _write_evidence_pack(
         "not_run": list(decision.not_run),
         "note": EVIDENCE_NOTE,
     }
-    pack_path.write_text(
-        json.dumps(pack, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
+    return l8.write_bundle(
+        Path(out_dir),
+        dir_name,
+        pack,
+        dict(artifacts) if artifacts is not None else {},
     )
-    return pack_path
 
 
 def run_verify(
@@ -198,10 +221,18 @@ def run_verify(
     hash_target = project_path if kind == "eprj2" else root_dir
     sha256_before = project_hash(hash_target)
 
+    # 解析验收规格文件路径：未显式传入时默认查找工程目录下 acceptance_spec.yaml，缺失则交由 L2/L3/L4/L5/L6 判 ERROR。
+    resolved_spec_path: Path | None
+    if spec_path is not None:
+        resolved_spec_path = Path(spec_path).expanduser().resolve()
+    else:
+        default_spec = root_dir / "acceptance_spec.yaml"
+        resolved_spec_path = default_spec if default_spec.is_file() else None
+
     # 前置检查：verify 自行启动会话，要求 lceda-pro 与 ngspice 均可用。
     env_decision = run_doctor(need_session=False, tools=("lceda-pro", "ngspice"))
     if env_decision is not None:
-        # 环境前置失败时 L1–L6 与未实现层均未执行，一并列入 not_run。
+        # 环境前置失败时 L1–L6 与未实现层均未执行，一并列入 not_run；仍产出完整 L8 证据包与证书。
         env_decision = dataclasses.replace(
             env_decision,
             not_run=[
@@ -257,6 +288,7 @@ def run_verify(
             "min_kill_rate": None,
             "kill_rate": None,
         }
+        artifacts = _collect_artifacts(resolved_spec_path, None, l2_not_run)
         pack_path = _write_evidence_pack(
             out_dir=out_dir,
             project_path=project_path,
@@ -271,16 +303,9 @@ def run_verify(
             l5_layer=l5_not_run,
             l6_layer=l6_not_run,
             decision=env_decision,
+            artifacts=artifacts,
         )
         return env_decision, pack_path
-
-    # 解析验收规格文件路径：未显式传入时默认查找工程目录下 acceptance_spec.yaml，缺失则交由 L2/L3/L4/L5/L6 判 ERROR。
-    resolved_spec_path: Path | None
-    if spec_path is not None:
-        resolved_spec_path = Path(spec_path).expanduser().resolve()
-    else:
-        default_spec = root_dir / "acceptance_spec.yaml"
-        resolved_spec_path = default_spec if default_spec.is_file() else None
 
     # 复制到纯英文临时目录运行，避免编辑器双向同步改动原工程。
     tmp_dir = Path(tempfile.mkdtemp(prefix="boardproof_"))
@@ -453,6 +478,7 @@ def run_verify(
         "kill_rate": l6_result.kill_rate,
         **l6_result.details,
     }
+    artifacts = _collect_artifacts(resolved_spec_path, raw_dict.get("enet"), l2_layer)
     pack_path = _write_evidence_pack(
         out_dir=out_dir,
         project_path=project_path,
@@ -467,5 +493,6 @@ def run_verify(
         l5_layer=l5_layer,
         l6_layer=l6_layer,
         decision=decision,
+        artifacts=artifacts,
     )
     return decision, pack_path

@@ -1,8 +1,10 @@
 """命令行入口。"""
 
 import argparse
+from pathlib import Path
 
 from boardproof.doctor import run_doctor
+from boardproof.l8 import EvidenceBuildError, verify_pack
 from boardproof.verdict_arbiter import Verdict
 from boardproof.verify import DEFAULT_OUT_DIR, run_verify
 
@@ -27,10 +29,18 @@ def main(argv: list[str] | None = None) -> None:
         help="L2 断言文件 acceptance_spec.yaml；默认取工程目录下同名文件，缺失则 L2 判层错误",
     )
 
+    verify_pack_parser = sub.add_parser("verify-pack", help="校验证据包 SHA-256 清单完整性")
+    verify_pack_parser.add_argument("pack_dir", help="证据包目录路径")
+
     args = parser.parse_args(argv)
 
     if args.command == "verify":
-        decision, pack_path = run_verify(args.project, args.out, spec_path=args.spec)
+        try:
+            decision, pack_path = run_verify(args.project, args.out, spec_path=args.spec)
+        except EvidenceBuildError as exc:
+            print("EVIDENCE_BUILD_ERROR")
+            print(f"- {exc}")
+            raise SystemExit(2) from None
         print(decision.verdict.value)
         for title, items in (
             ("阻断原因：", decision.reasons),
@@ -46,6 +56,15 @@ def main(argv: list[str] | None = None) -> None:
         if decision.verdict != Verdict.VERIFIED:
             raise SystemExit(1)
         return
+
+    if args.command == "verify-pack":
+        issues = verify_pack(Path(args.pack_dir))
+        if not issues:
+            print("OK")
+            return
+        for issue in issues:
+            print(issue)
+        raise SystemExit(1)
 
     decision = run_doctor(need_session=True)
     if decision is None:

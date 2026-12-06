@@ -1,4 +1,4 @@
-# 使用假 lceda-pro 测试替身验证 verify 主流程、L1–L6 组合、仲裁、清理、隔离保护与 CLI。
+# 使用假 lceda-pro 测试替身验证 verify 主流程、L1–L6 与 L8 组合、仲裁、清理、隔离保护与 CLI。
 # 这是测试替身（test double），按预设脚本返回固定 JSON，用于验证 BoardProof 自身的判定与清理逻辑；不是真实 lceda-pro 的运行结果，也不代表任何工程已通过验证。
 
 import base64
@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 import yaml
 
+from boardproof import l8
 from boardproof import verify as verify_mod
 from boardproof.cli import main
 from boardproof.verdict_arbiter import Decision, Verdict
@@ -330,9 +331,9 @@ def assert_call_sequence(calls_log: Path, *, expect_stop: bool = True) -> list[s
     return lines
 
 
-def assert_pack_v8_semantics(pack: dict[str, Any]) -> None:
-    """校验证据包 schema_version=8、顶层字段顺序、note 及无 [NOT_RUN]/[HUMAN_ECO] 前缀。"""
-    assert pack["schema_version"] == 8
+def assert_pack_v9_semantics(pack: dict[str, Any], pack_path: Path | None = None) -> None:
+    """校验证据包 schema_version=9、顶层字段顺序、L8 追溯字段、证书与防篡改清单。"""
+    assert pack["schema_version"] == 9
     assert pack["note"] == EVIDENCE_NOTE
     keys = list(pack.keys())
     verdict_idx = keys.index("verdict")
@@ -348,6 +349,31 @@ def assert_pack_v8_semantics(pack: dict[str, Any]) -> None:
         assert isinstance(pack[field_name], list)
         assert all("[NOT_RUN]" not in item for item in pack[field_name])
         assert all("[HUMAN_ECO]" not in item for item in pack[field_name])
+
+    assert isinstance(pack["tool"], dict)
+    assert pack["tool"]["name"] == "boardproof"
+    assert "version" in pack["tool"]
+    assert pack["disclaimers"] == list(l8.DISCLAIMERS)
+    assert isinstance(pack["traceability_matrix"], list)
+    assert len(pack["traceability_matrix"]) >= 8
+
+    l8_layer = pack["layers"]["L8"]
+    assert l8_layer["status"] == "PASS"
+    assert l8_layer["required"] is True
+    assert l8_layer["name"] == "追溯证书"
+    assert l8_layer["note"] == l8.L8_NOTE
+    assert isinstance(l8_layer["files"], list)
+    assert "trust_evidence_pack.json" in l8_layer["files"]
+    assert "TRUST_CERTIFICATE.md" in l8_layer["files"]
+    assert "TRUST_CERTIFICATE.html" in l8_layer["files"]
+    assert "artifact_manifest.json" not in l8_layer["files"]
+
+    if pack_path is not None:
+        bundle_dir = pack_path.parent
+        assert (bundle_dir / "TRUST_CERTIFICATE.md").is_file()
+        assert (bundle_dir / "TRUST_CERTIFICATE.html").is_file()
+        assert (bundle_dir / "artifact_manifest.json").is_file()
+        assert l8.verify_pack(bundle_dir) == []
 
 
 def parse_cli_verify_output(output: str) -> tuple[str, dict[str, list[str]], Path]:
@@ -385,14 +411,15 @@ def test_verify_l1_pass_is_conditional_with_unimplemented_layers(
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
 
     expected_not_run = [f"{code} {name}" for code, name in UNIMPLEMENTED_LAYERS]
-    assert [code for code, _ in UNIMPLEMENTED_LAYERS] == ["L8"]
-    assert len(expected_not_run) == 1
+    assert UNIMPLEMENTED_LAYERS == ()
+    assert expected_not_run == []
     assert decision.verdict is Verdict.CONDITIONAL
     assert decision.reasons == []
     assert decision.human_eco == []
     assert decision.conditionals == [EXPECTED_L3_D1_COND]
     assert any("[L3] D1 结温未检" in item for item in decision.conditionals)
-    assert decision.not_run == expected_not_run
+    assert decision.not_run == []
+    assert all("L8" not in item for item in decision.not_run)
     assert all("L7" not in item for item in decision.not_run)
     assert all("L6" not in item for item in decision.not_run)
     assert all("L5" not in item for item in decision.not_run)
@@ -400,12 +427,12 @@ def test_verify_l1_pass_is_conditional_with_unimplemented_layers(
     assert all("L3" not in item for item in decision.not_run)
     assert all("L2" not in item for item in decision.not_run)
 
-    assert_pack_v8_semantics(pack)
+    assert_pack_v9_semantics(pack, pack_path)
     assert pack["verdict"] == "CONDITIONAL"
     assert pack["blocking_reasons"] == []
     assert pack["human_eco"] == []
     assert pack["conditionals"] == [EXPECTED_L3_D1_COND]
-    assert pack["not_run"] == expected_not_run
+    assert pack["not_run"] == []
     assert pack["layers"]["L1"]["status"] == "PASS"
     assert pack["layers"]["L1"]["conditionals"] == []
     assert pack["layers"]["L1"]["cleanup"] == {
@@ -457,15 +484,20 @@ def test_verify_l1_pass_is_conditional_with_unimplemented_layers(
         "not_applicable": 1,
         "invalid": 0,
     }
-    for code, _ in UNIMPLEMENTED_LAYERS:
-        assert pack["layers"][code]["status"] == "NOT_RUN"
-        assert pack["layers"][code]["required"] is True
     assert pack["layers"]["L7"] == {
         "status": "NOT_RUN",
         "required": False,
         "name": "多模型台账",
     }
+    assert pack["layers"]["L8"]["status"] == "PASS"
+    assert pack["layers"]["L8"]["required"] is True
     assert pack["project"]["unchanged"] is True
+
+    bundle_dir = pack_path.parent
+    assert (bundle_dir / "artifacts" / "acceptance_spec.yaml").is_file()
+    assert (bundle_dir / "artifacts" / "profile_desktop.yaml").is_file()
+    assert (bundle_dir / "artifacts" / "netlist.enet").is_file()
+    assert (bundle_dir / "artifacts" / "l2_netlist.cir").is_file()
 
     assert_call_sequence(calls_log, expect_stop=True)
 
@@ -489,24 +521,23 @@ def test_verify_l1_warn_only_is_conditional(
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
 
     expected_warn = "[L1] 原理图「Sch1/P1」存在 1 条 ERC/DRC 警告（FloatingPin(warn)）"
-    expected_not_run = [f"{code} {name}" for code, name in UNIMPLEMENTED_LAYERS]
     expected_conditionals = [expected_warn, EXPECTED_L3_D1_COND]
 
     assert decision.verdict is Verdict.CONDITIONAL
     assert decision.reasons == []
     assert decision.human_eco == []
     assert decision.conditionals == expected_conditionals
-    assert decision.not_run == expected_not_run
+    assert decision.not_run == []
     assert all("L7" not in item for item in decision.not_run)
 
-    assert_pack_v8_semantics(pack)
+    assert_pack_v9_semantics(pack, pack_path)
     assert pack["verdict"] == "CONDITIONAL"
     assert pack["blocking_reasons"] == []
     assert pack["human_eco"] == []
     assert pack["conditionals"] == expected_conditionals
     assert pack["layers"]["L1"]["conditionals"] == [expected_warn]
     assert pack["layers"]["L3"]["conditionals"] == [EXPECTED_L3_D1_COND]
-    assert pack["not_run"] == expected_not_run
+    assert pack["not_run"] == []
     assert pack["layers"]["L1"]["status"] == "WARN"
     assert pack["layers"]["L1"]["reasons"] == []
     assert pack["layers"]["L1"]["summary"]["schematic_violations"] == 0
@@ -518,6 +549,7 @@ def test_verify_l1_warn_only_is_conditional(
     assert pack["layers"]["L6"]["status"] == "PASS"
     assert pack["layers"]["L6"]["kill_rate"] == 1.0
     assert pack["layers"]["L7"]["required"] is False
+    assert pack["layers"]["L8"]["status"] == "PASS"
     assert pack["project"]["unchanged"] is True
 
     assert_call_sequence(calls_log, expect_stop=True)
@@ -606,18 +638,16 @@ def test_verify_blocked_scenarios_and_always_cleanup(
 
     decision, pack_path = run_verify(proj, tmp_path / "out")
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
-    expected_not_run = [f"{code} {name}" for code, name in UNIMPLEMENTED_LAYERS]
 
     assert decision.verdict is Verdict.BLOCKED
     assert decision.reasons
     assert decision.human_eco == []
     assert decision.conditionals == expected_conditionals
-    assert decision.not_run == expected_not_run
-    assert len(decision.not_run) == 1
+    assert decision.not_run == []
     assert any("[L1]" in reason for reason in decision.reasons)
     assert any(expected_substr in reason for reason in decision.reasons)
 
-    assert_pack_v8_semantics(pack)
+    assert_pack_v9_semantics(pack, pack_path)
     assert pack["verdict"] == "BLOCKED"
     assert pack["layers"]["L1"]["status"] == expected_l1_status
     assert pack["layers"]["L1"]["conditionals"] == []
@@ -625,8 +655,7 @@ def test_verify_blocked_scenarios_and_always_cleanup(
     assert pack["blocking_reasons"] == decision.reasons
     assert pack["human_eco"] == []
     assert pack["conditionals"] == expected_conditionals
-    assert pack["not_run"] == expected_not_run
-    assert len(pack["not_run"]) == 1
+    assert pack["not_run"] == []
     assert pack["project"]["unchanged"] is True
 
     assert_call_sequence(calls_log, expect_stop=True)
@@ -643,7 +672,7 @@ def test_verify_missing_spec_is_blocked_with_l2_error(
 
     assert decision.verdict is Verdict.BLOCKED
     assert any("[L2]" in r for r in decision.reasons)
-    assert_pack_v8_semantics(pack)
+    assert_pack_v9_semantics(pack, pack_path)
     assert pack["layers"]["L1"]["status"] == "PASS"
     assert pack["layers"]["L2"]["status"] == "ERROR"
     assert pack["layers"]["L3"]["status"] == "ERROR"
@@ -674,7 +703,7 @@ def test_verify_spec_missing_l3_is_blocked(
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
 
     assert decision.verdict is Verdict.BLOCKED
-    assert_pack_v8_semantics(pack)
+    assert_pack_v9_semantics(pack, pack_path)
     assert pack["layers"]["L1"]["status"] == "PASS"
     assert pack["layers"]["L2"]["status"] == "PASS"
     assert pack["layers"]["L3"]["status"] == "ERROR"
@@ -696,7 +725,7 @@ def test_verify_enet_errors_is_blocked_without_breaking_l1(
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
 
     assert decision.verdict is Verdict.BLOCKED
-    assert_pack_v8_semantics(pack)
+    assert_pack_v9_semantics(pack, pack_path)
     assert pack["layers"]["L1"]["status"] == "PASS"
     assert pack["layers"]["L2"]["status"] == "ERROR"
     assert pack["layers"]["L3"]["status"] == "ERROR"
@@ -719,7 +748,7 @@ def test_verify_empty_pcb_geometry_is_blocked_with_l4_error(
 
     assert decision.verdict is Verdict.BLOCKED
     assert any("[L4]" in r for r in decision.reasons)
-    assert_pack_v8_semantics(pack)
+    assert_pack_v9_semantics(pack, pack_path)
     assert pack["verdict"] == "BLOCKED"
     assert pack["layers"]["L1"]["status"] == "PASS"
     assert pack["layers"]["L2"]["status"] == "PASS"
@@ -751,7 +780,7 @@ def test_verify_l6_fail_is_unverified_checker(
 
     assert decision.verdict is Verdict.UNVERIFIED_CHECKER
     assert any("[UNVERIFIED_CHECKER]" in r for r in decision.reasons)
-    assert_pack_v8_semantics(pack)
+    assert_pack_v9_semantics(pack, pack_path)
     assert pack["verdict"] == "UNVERIFIED_CHECKER"
     assert pack["layers"]["L5"]["status"] == "PASS"
     assert pack["layers"]["L6"]["status"] == "FAIL"
@@ -772,7 +801,7 @@ def test_verify_skips_stop_when_lceda_server_preexisting(
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
 
     assert decision.verdict is Verdict.CONDITIONAL
-    assert_pack_v8_semantics(pack)
+    assert_pack_v9_semantics(pack, pack_path)
     cleanup = pack["layers"]["L1"]["cleanup"]
     assert cleanup["server_preexisting"] is True
     assert cleanup["session_close"] == "ok"
@@ -792,7 +821,7 @@ def test_verify_stops_lceda_when_server_started_by_verify(
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
 
     assert decision.verdict is Verdict.CONDITIONAL
-    assert_pack_v8_semantics(pack)
+    assert_pack_v9_semantics(pack, pack_path)
     cleanup = pack["layers"]["L1"]["cleanup"]
     assert cleanup["server_preexisting"] is False
     assert cleanup["session_close"] == "ok"
@@ -829,9 +858,9 @@ def test_verify_without_lceda_in_path_is_env_not_ready(
     assert decision.not_run[3] == "L4 爬电/电气间隙"
     assert decision.not_run[4] == "L5 I²R 估算"
     assert decision.not_run[5] == "L6 变异击杀率"
-    assert len(decision.not_run) == 7
+    assert len(decision.not_run) == 6
 
-    assert_pack_v8_semantics(pack)
+    assert_pack_v9_semantics(pack, pack_path)
     assert pack["verdict"] == "ENV_NOT_READY"
     assert pack["blocking_reasons"] == decision.reasons
     assert pack["human_eco"] == []
@@ -843,7 +872,7 @@ def test_verify_without_lceda_in_path_is_env_not_ready(
     assert pack["not_run"][3] == "L4 爬电/电气间隙"
     assert pack["not_run"][4] == "L5 I²R 估算"
     assert pack["not_run"][5] == "L6 变异击杀率"
-    assert len(pack["not_run"]) == 7
+    assert len(pack["not_run"]) == 6
     assert pack["layers"]["L1"]["status"] == "NOT_RUN"
     assert pack["layers"]["L2"]["status"] == "NOT_RUN"
     assert pack["layers"]["L3"]["status"] == "NOT_RUN"
@@ -871,6 +900,7 @@ def test_verify_without_lceda_in_path_is_env_not_ready(
         "min_kill_rate": None,
         "kill_rate": None,
     }
+    assert pack["layers"]["L8"]["status"] == "PASS"
     assert pack["project"]["unchanged"] is True
     assert not (tmp_path / "calls.log").exists()
 
@@ -918,7 +948,7 @@ def test_verify_protects_original_project_from_mutation(
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
 
     assert decision.verdict is Verdict.CONDITIONAL
-    assert_pack_v8_semantics(pack)
+    assert_pack_v9_semantics(pack, pack_path)
     assert (tmp_path / "opened_path.txt").read_text(encoding="utf-8") != str(proj.resolve())
     assert int((tmp_path / "mutated_size.txt").read_text(encoding="utf-8")) > len(orig_bytes)
     assert proj.read_bytes() == orig_bytes
@@ -948,7 +978,7 @@ def test_cli_verify_conditional_exits_with_code_1(
     assert pack_path == pack_files[0].resolve()
 
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
-    assert_pack_v8_semantics(pack)
+    assert_pack_v9_semantics(pack, pack_path)
     assert verdict == "CONDITIONAL"
     assert pack["layers"]["L2"]["status"] == "PASS"
     assert pack["layers"]["L3"]["status"] == "WARN"
@@ -956,11 +986,11 @@ def test_cli_verify_conditional_exits_with_code_1(
     assert pack["layers"]["L5"]["status"] == "PASS"
     assert pack["layers"]["L6"]["status"] == "PASS"
     assert pack["layers"]["L6"]["kill_rate"] == 1.0
-    assert list(sections.keys()) == ["灰区项：", "未执行（必需）："]
+    assert list(sections.keys()) == ["灰区项："]
     assert "阻断原因：" not in sections
     assert "人工 ECO：" not in sections
+    assert "未执行（必需）：" not in sections
     assert sections["灰区项："] == pack["conditionals"]
-    assert sections["未执行（必需）："] == pack["not_run"]
 
 
 def test_cli_verify_explicit_spec_option(
@@ -987,7 +1017,7 @@ def test_cli_verify_explicit_spec_option(
     assert exc.value.code == 1
     verdict, _, pack_path = parse_cli_verify_output(capsys.readouterr().out)
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
-    assert_pack_v8_semantics(pack)
+    assert_pack_v9_semantics(pack, pack_path)
     assert verdict == "CONDITIONAL"
     assert pack["layers"]["L2"]["status"] == "PASS"
     assert pack["layers"]["L2"]["spec_path"] == str(external_spec.resolve())
@@ -1007,7 +1037,7 @@ def test_cli_verify_explicit_spec_option(
         pytest.param(
             make_raw(),
             "CONDITIONAL",
-            ["灰区项：", "未执行（必需）："],
+            ["灰区项："],
             id="conditional_l1_pass",
         ),
         pytest.param(
@@ -1021,7 +1051,7 @@ def test_cli_verify_explicit_spec_option(
                 ]
             ),
             "CONDITIONAL",
-            ["灰区项：", "未执行（必需）："],
+            ["灰区项："],
             id="conditional_l1_warn",
         ),
         pytest.param(
@@ -1035,7 +1065,7 @@ def test_cli_verify_explicit_spec_option(
                 ]
             ),
             "BLOCKED",
-            ["阻断原因：", "灰区项：", "未执行（必需）："],
+            ["阻断原因：", "灰区项："],
             id="blocked_l1_fail",
         ),
     ],
@@ -1062,7 +1092,7 @@ def test_cli_verify_output_matches_evidence_pack_sections(
     assert pack_path == pack_files[0].resolve()
 
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
-    assert_pack_v8_semantics(pack)
+    assert_pack_v9_semantics(pack, pack_path)
     assert verdict == pack["verdict"] == expected_verdict
     assert list(sections.keys()) == expected_titles
     for title, pack_key in CLI_SECTIONS:
@@ -1084,8 +1114,8 @@ def test_cli_verify_output_matches_evidence_pack_sections(
                 ["[L1] 原理图警告 1"],
             ),
             "BLOCKED",
-            ["阻断原因：", "人工 ECO：", "灰区项：", "未执行（必需）："],
-            id="blocked_all_four_sections",
+            ["阻断原因：", "人工 ECO：", "灰区项："],
+            id="blocked_all_three_sections",
         ),
         pytest.param(
             (
@@ -1095,7 +1125,7 @@ def test_cli_verify_output_matches_evidence_pack_sections(
                 [],
             ),
             "HOLD_FOR_HUMAN_ECO",
-            ["人工 ECO：", "未执行（必需）："],
+            ["人工 ECO："],
             id="hold_for_human_eco_only",
         ),
         pytest.param(
@@ -1106,7 +1136,7 @@ def test_cli_verify_output_matches_evidence_pack_sections(
                 ["[L1] 原理图警告 1"],
             ),
             "HOLD_FOR_HUMAN_ECO",
-            ["人工 ECO：", "灰区项：", "未执行（必需）："],
+            ["人工 ECO：", "灰区项："],
             id="hold_for_human_eco_with_conditionals",
         ),
     ],
@@ -1146,7 +1176,7 @@ def test_cli_verify_human_eco_output_and_evidence_pack_order(
     assert pack_path == pack_files[0].resolve()
 
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
-    assert_pack_v8_semantics(pack)
+    assert_pack_v9_semantics(pack, pack_path)
     assert verdict == pack["verdict"] == expected_verdict
     assert pack["blocking_reasons"] == reasons
     assert pack["human_eco"] == human_eco
