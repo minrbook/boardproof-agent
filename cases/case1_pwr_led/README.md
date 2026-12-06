@@ -22,7 +22,7 @@
 ## 目录内容
 
 - `rebuild.sh`：调用 `lceda-pro` 依次执行原理图与 PCB 建模脚本，并将生成的工程复制到 `out/`。
-- `acceptance_spec.yaml`：L2 ngspice 仿真断言与 L3 降额配置文件（已入库），定义工况、断言区间、元件模型参数与超时时间（`ngspice_timeout_s` 取 `60` s），以及 L3 各器件降额类别与手册额定值回落表（`l3.parts.<位号>.ratings`，附文档引用、URL 与位置，手册 PDF 不入库）。
+- `acceptance_spec.yaml`：L2 ngspice 仿真断言、L3 降额与 L4 电气间隙/爬电配置文件（已入库），定义工况、断言区间、元件模型参数与超时时间（`ngspice_timeout_s` 取 `60` s），L3 各器件降额类别与手册额定值回落表（`l3.parts.<位号>.ratings`，附文档引用、URL 与位置，手册 PDF 不入库），以及 L4 电压组与隔离对配置（`l4.groups` 与 `l4.pairs`；本案只声明一个电压组 `lv`，`pairs` 为空）。
 - `scripts/01_create_schematic.js`：在编辑器默认工程目录下新建 `.eprj3` 工程 `case1_pwr_led`，放置 6 个器件、连线与网络标识，运行原理图 DRC，导出网表与 BOM。
 - `scripts/02_pcb.js`：在该工程中从原理图导入 PCB、按坐标摆放器件、画 1400×900 mil 板框、启动自动布线作业、运行 PCB DRC 并保存。
 - `out/`：运行期目录，存放重建工程、步骤 JSON/日志与 `verify` 证据包，不入库。
@@ -51,7 +51,7 @@ cases/case1_pwr_led/rebuild.sh
 
 ## 验证
 
-依赖：`lceda-pro`、`ngspice`（Python 依赖含 `pyyaml>=6`）。
+依赖：`lceda-pro`、`ngspice`（Python 依赖含 `pyyaml>=6`，L4 新增 `shapely>=2`、`networkx>=3`，均为 BSD-3）。
 
 工程重建完成后（`rebuild.sh` 结束时提示的下一步命令为 `boardproof verify "<OUT_DIR>/case1_pwr_led" --out "<OUT_DIR>/evidence" --spec "<脚本目录>/acceptance_spec.yaml"`），运行：
 
@@ -61,22 +61,24 @@ boardproof verify cases/case1_pwr_led/out/case1_pwr_led --out cases/case1_pwr_le
 
 说明：
 
-- `--spec` 指定 L2 断言与 L3 降额配置文件 `acceptance_spec.yaml`；未传时默认取工程目录下同名文件，两者都没有则 L2 判层错误（阻断，失败闭合，L3 亦判层错误）。`verify` 仅在 `lceda-pro` 服务由自己拉起时才执行 `lceda-pro stop`（与 `rebuild.sh` 规则一致）。
+- `--spec` 指定 L2 断言、L3 降额与 L4 电气间隙/爬电配置文件 `acceptance_spec.yaml`；未传时默认取工程目录下同名文件，两者都没有则 L2 判层错误（阻断，失败闭合，L3、L4 亦判层错误）。`verify` 仅在 `lceda-pro` 服务由自己拉起时才执行 `lceda-pro stop`（与 `rebuild.sh` 规则一致）。
 - L2 仿真流程与模型：从 `lceda-pro` 导出的 `.enet`（JLCEDA 网表 JSON）自行转成 SPICE 网表；`R1`、`C1`、`C2` 用 ngspice 内置理想元件；`D1`（LED）用通用二极管模型（由 spec 给出 Vf 设定值与对应电流、N=2，按此反算 IS，不引用厂商数据，证据中标注 `generic`）；`U1` 用自写理想行为级 LDO 子电路，输出 = min(Vset, Vin − Vdropout)，不含限流、静态电流与动态响应，证据中标注 `ideal`；`J1` 由理想直流电压源代替。代码不内置任何阈值、容差、压差、工况默认值，全部来自 spec。
 - `U1` 压差来源：`1.30 V` 取自本板实际器件 `C2891839`（永裕泰 YONGYUTAI AMS1117-3.3）立创托管手册第 3 页电气特性表「壓差 Vdrop」`IOUT=1A` 最大值（<https://datasheet.lcsc.com/datasheet/pdf/ddbbc37dcbbbc36d3e2c52e5e7c691bd.pdf?productCode=C2891839>）。AMS 原厂手册同为 `1.3 V` 但工况是 `0.8 A`，仅作对照。手册 PDF 不入库。
 - 工况与断言：`acceptance_spec.yaml` 中 `Vin` 为 `4.75` / `5.0` / `5.25 V`，每点跑 `.op` 和 `1 ms` `.tran`（步长 `1 µs`，瞬态从 `.op` 工作点起跑，不含上电过程）；断言 `3V3` 网络在 `±5%` 内（`.op` 值、瞬态最小值、最大值均须在区间内），超出判 `FAIL`（阻断）。缺 spec 或 spec 缺字段、元件缺模型映射、网表导出失败、ngspice 不可用/超时（`ngspice_timeout_s` 取 `60` s）/非零退出、日志命中不收敛或奇异矩阵等特征、`.meas` 或 print 结果缺失均判层错误（阻断）。
 - L3 降额依据与 profile：依据 NASA/TP—2003–212242（EEE-INST-002，2008-04 Incorporated Addendum 1，<https://nepp.nasa.gov/docuploads/FFB52B88-36AE-4378-A05B2C084B5EE2CC/EEE-INST-002_add1.pdf>），工作应力取 L2 各工况点 `.op` 结果的最差值（L2 层错误时 L3 判层错误）。降额系数写在包内 `src/boardproof/profiles/desktop.yaml`（默认，环境温度 `40°C`）与 `strict.yaml`，每个系数带文献编号、表号与 PDF 页码，`desktop` 偏离原文处逐条标注 `desktop_choice` 及理由；`strict` 目前仅有配置文件与测试覆盖，未提供 `--profile` 参数（`verify` 固定使用 `desktop`）。`desktop` 下超过厂家绝对额定（应力比 > 1.0）为阻断，超过降额限但未超过额定为灰区（进入 `conditionals`，结论最高 `CONDITIONAL`）；`strict` 按原文，超过降额限即阻断，启用陶瓷电容 `<10V` 至少额定 `100V` 硬条件，连接器电压取 25%×耐压与 75%×额定工作电压较小者，连接器触点电流需按线规（本工程未给出，记未检）。
 - L3 额定值来源与本案规则：额定值先读 `.enet` 中立创库元件 `props`（如 `Power(Watts)`、`Voltage Rating`、`Current Rating`、`Operating Temperature`），读不到才用 `acceptance_spec.yaml` 的 `l3.parts.<位号>.ratings` 回落表（每项带值、文档、URL、位置，手册 PDF 不入库）；两边都没有或位号在 spec 中缺少降额类别均判层错误（阻断）；两边数值不同时采用立创库属性并在证据 `rating_notes` 记录。默认 `desktop` profile 下：`R1` 按电阻 RM 行（功率 0.60、电压 0.80 且不超过 `√(P降额×R)`、`T1=70°C` 起线性降额到 `118°C` 为 0）；`C1`、`C2` 按陶瓷电容电压 0.60（不采用 `<10V` 至少额定 `100V` 硬条件）；`D1` 按通用二极管行（`If` 0.50、`PIV` 0.70、`Pd` 0.50，并检查环境温度不超过器件工作温度上限；`KT-0603R` 手册未给出 `Tjmax` 与热阻，不编造数值，结温项记为「未检」进入 `conditionals`，不视为通过）；`U1` 按线性稳压器 M4（PEM）（输入电压 0.80，降额分母取推荐工作条件 `12V`、应力比 1.0 分母取极限 `18V`；输出电流 0.70；结温取 `0.70×额定` 与 `85°C` 较低者，按 `Tj=Ta+Pd×θJA` 估算，`θJA` 取永裕泰手册 `120°C/W`，`Pd` 按手册最大静态电流补入 `Iq_max×Vin`；`VIN−VOUT` 按手册对该器件版本规定的最大输入输出差 `6.7V` 的 0.9，降额限 `0.9×6.7=6.03V`，出处为永裕泰手册第 3 页 AMS1117-3.3 行条件 `4.75V≤VIN≤10V`，`10V−3.3V`）；`J1` 连接器电流按厂家额定 `3A`、电压按 `25%×耐压 500V=125V`、温度按额定减 `25°C`。
+- L4 电气间隙/爬电规则与本案配置：L4 从 `lceda-pro` 采集 PCB 几何（焊盘、走线、过孔、板框；`arc`/`fill`/覆铜等铜层图元暂不支持，出现即判层错误），换算为 mm，用 `shapely` 计算同层异网最小电气间隙，用 `networkx` 可见性图计算沿板面绕挖槽的最短爬电路径（宽度小于 spec `min_slot_width_mm` 的槽忽略）。阈值只来自 `acceptance_spec.yaml` 的 `l4` 段（`groups` 声明电压组 → 网络，`pairs` 声明需隔离的组对及 `min_clearance_mm`、`min_creepage_mm`、`source`），代码与仓库不内置任何安规标准数值。任一隔离对实测间隙或爬电低于 spec 阈值判 `FAIL`（阻断）；显式声明的空 `pairs` 判 `PASS`；缺 `l4` 段、引用未定义的组、网络未归入任何组、读不到 PCB 几何、存在暂不支持的铜层图元均判层错误（阻断）。本案 `l4` 段只声明一个电压组 `lv`（`5V`、`3V3`、`GND`、`LED_A`），`pairs` 为空；L4 判 `PASS`，注明「仅一个电压组，无需隔离对」；同组网间最小间距由 L1 官方 PCB DRC 覆盖。案例 1 只能说明 L4 不误报（L4 的 `PASS` / `FAIL` 两条路径及挖槽/过窄槽处理由合成几何测试用例覆盖，门限写在用例自己的 spec 中并标注「测试用示例值」）。
 
 ## 当前实测结论
 
 实测时间与环境：2026-12-06（UTC+8），本机重建后 `verify`，`lceda-pro` 4.1.124、`ngspice-44.2`（L3 为默认 `desktop` profile）。
 
 - 建模与编辑器检查结果：原理图 DRC 0 条；PCB 自动布线作业 `completed`，25 段顶层走线；PCB DRC `passed`（0 违规）；BOM 5 行。
-- `boardproof verify` 总结论为 `CONDITIONAL`，L1 为 `PASS`，L2 为 `PASS`，L3 为 `WARN`。
+- `boardproof verify` 总结论为 `CONDITIONAL`，L1 为 `PASS`，L2 为 `PASS`，L3 为 `WARN`（`D1` 结温未检），L4 为 `PASS`。
 - L2 实测结果：三个工况点（`Vin` = `4.75` / `5.0` / `5.25 V`）`3V3` 的 `.op` 值与瞬态最小/最大值都是 `3.3 V`；LED 电流约 `1.300 mA`（`4.75 V`: `1.300156 mA`，`5.0 V`: `1.300164 mA`，`5.25 V`: `1.300172 mA`）；`U1` 功耗分别为 `1.88` / `2.21` / `2.53 mW`。
 - L3 实测结果（`desktop` profile）：18 个判定行全部在降额限内（无灰区行、无阻断）；唯一灰区项为 `D1` 结温未检。主要应力比（工作应力 / 额定）：`C1` 电压 `5.25 V / 25 V = 0.21`；`C2` 电压 `3.3 V / 25 V = 0.132`；`R1` 功率 `1.69 mW / 100 mW = 0.0169`；`D1` 正向电流 `1.30 mA / 20 mA = 0.065`（立创库属性 `20 mA`，与手册绝对额定 `25 mA` 不一致，按规则用立创库属性，证据已记录）；`U1` 输入 `5.25 V / 18 V = 0.29`（降额限 `9.6 V`）、`VIN−VOUT` `1.95 V / 6.7 V = 0.291`（降额限 `0.9×6.7=6.03 V`）、估算结温 `46.6°C`（降额限 `85°C`）；`J1` 电压 `5.25 V / 250 V = 0.021`（降额限 `125 V`）、电流 `1.3 mA / 3 A`。同一案例在 `strict` profile 下 L3 为 `FAIL`：`C1`、`C2` 工作电压低于 `10 V` 而额定 `25 V` 未达 `100 V` 硬条件。
-- `CONDITIONAL` 是因为必需层 L4–L6、L8 尚未实现（规则 A），且 L3 有一项未检（`D1` 结温）；L1 `PASS` 只代表官方 ERC/DRC 与 BOM 最小门禁通过；L2 `PASS` 只代表在理想 LDO 与通用 LED 模型下 `3V3` 落在 `±5%` 内，不代表实物性能；L3 结论只针对理想仿真工作点与 `desktop` profile，不代表实物寿命或可靠性。
+- L4 实测结果：判 `PASS`，注明「仅一个电压组，无需隔离对」（仅声明一个电压组 `lv`，`pairs` 为空；同组网间最小间距由 L1 官方 PCB DRC 覆盖）。记录的异网最小间距（无挖槽，爬电等于间隙）：顶层 `5V`–`GND` `0.190 mm`、`3V3`–`GND` `0.190 mm`、`GND`–`LED_A` `0.192 mm`、`3V3`–`LED_A` `0.348 mm`、`3V3`–`5V` `0.553 mm`、`5V`–`LED_A` `7.216 mm`；底层 `5V`–`GND` `0.541 mm`。
+- `CONDITIONAL` 是因为必需层 L5、L6、L8 尚未实现（规则 A），且 L3 有一项未检（`D1` 结温）；L1 `PASS` 只代表官方 ERC/DRC 与 BOM 最小门禁通过；L2 `PASS` 只代表在理想 LDO 与通用 LED 模型下 `3V3` 落在 `±5%` 内，不代表实物性能；L3 结论只针对理想仿真工作点与 `desktop` profile，不代表实物寿命或可靠性；L4 `PASS` 因本案仅声明一个电压组且 `pairs` 为空，只能说明 L4 不误报。
 
 CLI 输出示例：
 
@@ -85,14 +87,13 @@ CONDITIONAL
 灰区项：
 - [L3] D1 结温未检：器件手册未给出 Tjmax/热阻（缺 tj_max_c、theta_ja_c_per_w），不编造数值，也不视为通过
 未执行（必需）：
-- L4 爬电/电气间隙
 - L5 I²R 估算
 - L6 变异击杀率
 - L8 追溯证书
 证据包：<OUT>/evidence/case1_pwr_led_<时间戳>/trust_evidence_pack.json
 ```
 
-对应证据包（`schema_version` 5）中的对应字段（另含 `human_eco` 字段存放人工 ECO 事项；L2 详细字段位于 `layers.L2`，含 `status`、spec 路径与 SHA-256、ngspice 版本、生成的 SPICE 网表、每个元件的模型记录、网络映射，以及每个工况点的节点电压、元件工作点（电压、电流、功耗）、电源电流、瞬态最小/最大值与断言结果，这些工作点供 L3 降额使用；L3 详细字段位于 `layers.L3`，含 `status`、`profile`（名称、SHA-256、分界、文献）、环境温度、spec 路径与 SHA-256、逐项判定行 `rows`（位号、应力项、工作应力、最差工况 `Vin`、额定、降额限、系数、额定应力比、降额应力比、状态、profile 出处）、`unchecked`、`ratings`（每个额定值的来源）、`rating_notes`、`skipped_rules`）：
+对应证据包（`schema_version` 6）中的对应字段（另含 `human_eco` 字段存放人工 ECO 事项；L2 详细字段位于 `layers.L2`，含 `status`、spec 路径与 SHA-256、ngspice 版本、生成的 SPICE 网表、每个元件的模型记录、网络映射，以及每个工况点的节点电压、元件工作点（电压、电流、功耗）、电源电流、瞬态最小/最大值与断言结果，这些工作点供 L3 降额使用；L3 详细字段位于 `layers.L3`，含 `status`、`profile`（名称、SHA-256、分界、文献）、环境温度、spec 路径与 SHA-256、逐项判定行 `rows`（位号、应力项、工作应力、最差工况 `Vin`、额定、降额限、系数、额定应力比、降额应力比、状态、profile 出处）、`unchecked`、`ratings`（每个额定值的来源）、`rating_notes`、`skipped_rules`；L4 详细字段位于 `layers.L4`，含 `groups`、`pairs` 结果、全部异网间距行 `net_pairs`（层、网络、间隙、爬电、最近点坐标）、几何摘要与免责说明）：
 
 ```json
 {
@@ -102,7 +103,6 @@ CONDITIONAL
     "[L3] D1 结温未检：器件手册未给出 Tjmax/热阻（缺 tj_max_c、theta_ja_c_per_w），不编造数值，也不视为通过"
   ],
   "not_run": [
-    "L4 爬电/电气间隙",
     "L5 I²R 估算",
     "L6 变异击杀率",
     "L8 追溯证书"
@@ -134,5 +134,6 @@ CONDITIONAL
 
 - 版图仅是最简摆放与自动布线，未出 Gerber；L2 仅使用理想 LDO 与通用 LED 模型做集总仿真（瞬态从 `.op` 工作点起跑，不含上电过程，LDO 不含限流、静态电流与动态响应），不代表实物性能。
 - L3 的结温为按典型热阻的估算；D1 结温未检；连接器电流取仿真电源电流。
+- L4 只做 2D 同层表层量测，不做 3D 空气包络求解；RECT 焊盘圆角按直角、通孔焊盘与过孔按实心计（偏保守）；暂不支持内层与 `arc`/`fill`/覆铜。本案仅声明一个电压组且 `pairs` 为空，只能说明 L4 不误报。
 - 每次重建会产生新的 UUID 与时间戳，重建结果不逐字节一致。
 - Advanced Monolithic Systems 原厂 AMS1117 手册（<https://datasheet.octopart.com/AMS1117-3.3-Advanced-Monolithic-Systems-datasheet-31830847.pdf>）第 3 页 Note 5 写明：1.5V ≤ (VIN − VOUT) ≤ 12V 时输出电流大于 10mA 才保证稳压（最小负载电流 10mA）。案例 1 负载约 1.3mA，低于该值。本板实际器件 YONGYUTAI C2891839 手册未给出最小负载要求；L2 的理想 LDO 模型不能反映这一效应；BoardProof 目前不对此设门限。
