@@ -46,7 +46,7 @@ cases/case1_pwr_led/rebuild.sh
 注意事项：
 
 - 脚本重建前会删除 `$LCEDA_PROJECTS_DIR/case1_pwr_led`（`createProject` 在同名目录已存在时会生成带后缀的副本，必须先删除再新建）。
-- 脚本退出时会调用 `lceda-pro stop` 停止 `lceda-pro` 服务，会影响本机其他 `lceda-pro` 会话。
+- 脚本只关闭自己打开的 `lceda-pro` 会话，且仅在服务由本脚本拉起时才在退出时调用 `lceda-pro stop`（启动前已在运行的服务会保留不停止）。
 
 ## 验证
 
@@ -78,11 +78,12 @@ CONDITIONAL
 证据包：<路径>
 ```
 
-对应证据包（`schema_version` 2）中的三个字段：
+对应证据包（`schema_version` 3）中的对应字段（另含 `human_eco` 字段存放人工 ECO 事项）：
 
 ```json
 {
   "blocking_reasons": [],
+  "human_eco": [],
   "conditionals": [],
   "not_run": [
     "L2 ngspice 仿真",

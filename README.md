@@ -6,7 +6,7 @@
 
 **状态：开发中**
 
-本仓库尚在实现中，目前含案例 1 的重建脚本 `cases/case1_pwr_led/`（不含工程文件本身，原因见该目录 README），不含验收结果或基准数据。已实现：总放行仲裁器 `verdict_arbiter`（六态、优先级、规则 A）、`boardproof doctor` 环境检查（要求 `lceda-pro` 编辑器会话已连接，`connected:false` 报 `ENV_NOT_READY`）、`boardproof verify <工程> [--out DIR]` 的 L1（官方 ERC/DRC + BOM 最小门禁，BOM 现货核验未做；2026-12-06 定稿规则：原理图 ERC/DRC 的 warn 级违规不再阻断，改为进入 `conditionals`，总结论最高 `CONDITIONAL`，error / fatalError / 未知类型违规、PCB DRC failed 及空 BOM 仍为阻断）。L2–L8 尚未实现，其中 L7 默认非必需（不列入 `not_run`，仅严格模式下必需；严格模式、`--profile`、`--skip-llm` 参数尚未实现），默认模式下 `verify` 将必需但未执行的 L2–L6、L8（共 6 个）列入 `not_run`，因此当前最高结论仍为 `CONDITIONAL`，不可能出 `VERIFIED`。证据包 schema_version 2 把阻断原因、灰区项、未执行层分别写入 `blocking_reasons`、`conditionals`、`not_run`。
+本仓库尚在实现中，目前含案例 1 的重建脚本 `cases/case1_pwr_led/`（不含工程文件本身，原因见该目录 README），不含验收结果或基准数据。已实现：总放行仲裁器 `verdict_arbiter`（六态、优先级、规则 A）、`boardproof doctor` 环境检查（要求 `lceda-pro` 编辑器会话已连接，`connected:false` 报 `ENV_NOT_READY`）、`boardproof verify <工程> [--out DIR]` 的 L1（官方 ERC/DRC + BOM 最小门禁，BOM 现货核验未做；2026-12-06 定稿规则：原理图 ERC/DRC 的 warn 级违规不再阻断，改为进入 `conditionals`，总结论最高 `CONDITIONAL`，error / fatalError / 未知类型违规、PCB DRC failed 及空 BOM 仍为阻断）。L2–L8 尚未实现，其中 L7 默认非必需（不列入 `not_run`，仅严格模式下必需；严格模式、`--profile`、`--skip-llm` 参数尚未实现），默认模式下 `verify` 将必需但未执行的 L2–L6、L8（共 6 个）列入 `not_run`，因此当前最高结论仍为 `CONDITIONAL`，不可能出 `VERIFIED`。证据包 schema_version 3 把阻断原因、人工 ECO、灰区项、未执行层分别写入 `blocking_reasons`、`human_eco`、`conditionals`、`not_run`。
 
 ## 定位
 
@@ -29,7 +29,7 @@ BoardProof（板证）不是「AI 画板」工具，而是给 AI 或人工生成
 
 ## 六态优先级
 
-仲裁器（`src/boardproof/verdict_arbiter.py`）按 `ENV_NOT_READY` > `UNVERIFIED_CHECKER` > `BLOCKED` > `HOLD_FOR_HUMAN_ECO` > `CONDITIONAL` > `VERIFIED` 的严格降序裁定。`BLOCKED` 与 `HOLD_FOR_HUMAN_ECO` 并发时输出 `BLOCKED`，越界 ECO 事项以 `[HUMAN_ECO]` 标注来源并入阻断原因。失败闭合：`VERIFIED` 要求 L1（ERC/DRC）为 PASS；任一确定性层 ERROR 计为阻断。规则 A（必需层未执行）：仲裁器记录「必需但未执行的层」（`Evidence.not_run`），该列表非空时总结论最高为 `CONDITIONAL`；未执行层只写入 `Decision.not_run` / 证据包 `not_run`，灰区项只写入 `conditionals`，`Decision.reasons` / 证据包 `blocking_reasons` 只含确定性阻断原因（`CONDITIONAL` 与 `VERIFIED` 时为空），三者在任何结论下都原样输出；有更高优先级结论（`BLOCKED` / `HOLD_FOR_HUMAN_ECO` / `UNVERIFIED_CHECKER` / `ENV_NOT_READY`）触发时仍按原优先级裁定，不受它影响；因此 `VERIFIED` 还要求「必需但未执行的层列表为空」。大模型意见只能产生灰区项，无法推翻红牌，也不得升为 `BLOCKED`。
+仲裁器（`src/boardproof/verdict_arbiter.py`）按 `ENV_NOT_READY` > `UNVERIFIED_CHECKER` > `BLOCKED` > `HOLD_FOR_HUMAN_ECO` > `CONDITIONAL` > `VERIFIED` 的严格降序裁定。`BLOCKED` 与 `HOLD_FOR_HUMAN_ECO` 并发时输出 `BLOCKED`，越界 ECO 事项不再并入阻断原因，而是单独原样写入 `human_eco`。失败闭合：`VERIFIED` 要求 L1（ERC/DRC）为 PASS；任一确定性层 ERROR 计为阻断。规则 A（必需层未执行）：仲裁器记录「必需但未执行的层」（`Evidence.not_run`），该列表非空时总结论最高为 `CONDITIONAL`；未执行层只写入 `Decision.not_run` / 证据包 `not_run`，灰区项只写入 `conditionals`，`Decision.reasons` / 证据包 `blocking_reasons` 只含确定性阻断原因（`CONDITIONAL` 与 `VERIFIED` 时为空），三者在任何结论下都原样输出；有更高优先级结论（`BLOCKED` / `HOLD_FOR_HUMAN_ECO` / `UNVERIFIED_CHECKER` / `ENV_NOT_READY`）触发时仍按原优先级裁定，不受它影响；因此 `VERIFIED` 还要求「必需但未执行的层列表为空」。大模型意见只能产生灰区项，无法推翻红牌，也不得升为 `BLOCKED`。
 
 ## 快速开始
 
@@ -42,12 +42,13 @@ boardproof doctor   # 探测 lceda-pro 与 ngspice，不可用则报 ENV_NOT_REA
 ### 用法
 
 - `boardproof verify <工程路径> [--out DIR]`：工程为 `.eprj2` 单文件或 `.eprj3`（文件夹内的 `xxx.eprj3`，也可直接传该文件夹）；在临时副本上运行，不改动原工程，证据包写入 `<DIR>/<工程名>_<时间戳>/trust_evidence_pack.json`，默认 `DIR` 为 `evidence_out`。退出码暂定：`VERIFIED` 返回 0，其余返回 1（正式数值待定）。
-- `verify` 输出与证据包字段：CLI 第一行输出总结论，之后仅在非空时依次输出 `阻断原因：`、`灰区项：`、`未执行（必需）：` 三段（每项一行 `- 文本`），最后一行输出 `证据包：<路径>`；对应证据包（`schema_version` 2）中，`blocking_reasons` 为确定性阻断原因（`CONDITIONAL` / `VERIFIED` 时为空），`conditionals` 为灰区项，`not_run` 为必需但未执行的层（不带前缀）。实测示例片段：
+- `verify` 输出与证据包字段：CLI 第一行输出总结论，之后仅在非空时依次输出 `阻断原因：`、`人工 ECO：`、`灰区项：`、`未执行（必需）：` 四段（每项一行 `- 文本`），最后一行输出 `证据包：<路径>`；对应证据包（`schema_version` 3）中，`blocking_reasons` 为确定性阻断原因（`HOLD_FOR_HUMAN_ECO` / `CONDITIONAL` / `VERIFIED` 时为空），`human_eco` 为人工 ECO 事项（所有结论下原样保留），`conditionals` 为灰区项，`not_run` 为必需但未执行的层（不带前缀）。实测示例片段：
 
   ```json
   {
     "verdict": "CONDITIONAL",
     "blocking_reasons": [],
+    "human_eco": [],
     "conditionals": [],
     "not_run": [
       "L2 ngspice 仿真",
