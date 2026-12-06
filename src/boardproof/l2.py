@@ -63,11 +63,22 @@ class L2Result:
 
 
 @dataclass(frozen=True)
-class _AssertionSpec:
+class _VoltageAssertionSpec:
     id: str
     net: str
     nominal_v: float
     tolerance_pct: float
+
+
+@dataclass(frozen=True)
+class _CurrentAssertionSpec:
+    id: str
+    element: str
+    nominal_a: float
+    tolerance_pct: float
+
+
+_AssertionSpec = _VoltageAssertionSpec | _CurrentAssertionSpec
 
 
 @dataclass(frozen=True)
@@ -253,7 +264,7 @@ def _parse_spec(
     else:
         ngspice_timeout_s = float(raw_timeout)
 
-    # 4. assertions 校验（空列表也视为缺失）
+    # 4. assertions 校验（空列表也视为缺失；每项必须在 net 电压断言与 element 电流断言间二选一）
     assertions: list[_AssertionSpec] = []
     seen_ids: set[str] = set()
     raw_assertions = l2_cfg.get("assertions")
@@ -268,6 +279,7 @@ def _parse_spec(
 
             raw_id = item.get("id")
             aid = ""
+            id_valid = False
             if not isinstance(raw_id, str) or not raw_id.strip():
                 errors.append(_l2_msg(f"acceptance_spec 缺少必需字段：{prefix}.id"))
             else:
@@ -280,41 +292,107 @@ def _parse_spec(
                     errors.append(_l2_msg(f"{prefix}.id「{aid}」重复（忽略大小写）"))
                 else:
                     seen_ids.add(aid.lower())
+                    id_valid = True
 
-            raw_anet = item.get("net")
-            anet = ""
-            if not isinstance(raw_anet, str) or not raw_anet.strip():
-                errors.append(_l2_msg(f"acceptance_spec 缺少必需字段：{prefix}.net"))
-            else:
-                anet = raw_anet.strip()
+            has_net = "net" in item and item.get("net") is not None
+            has_element = "element" in item and item.get("element") is not None
 
-            raw_nom = item.get("nominal_v")
-            if not _is_finite_number(raw_nom):
+            if has_net and has_element:
+                errors.append(_l2_msg(f"{prefix} 不能同时指定 net 与 element"))
+                continue
+            if not has_net and not has_element:
                 errors.append(
-                    _l2_msg(f"acceptance_spec 缺少有效数值字段：{prefix}.nominal_v")
-                )
-
-            raw_tol = item.get("tolerance_pct")
-            if not _is_finite_number(raw_tol) or float(raw_tol) < 0:
-                errors.append(
-                    _l2_msg(f"acceptance_spec 缺少有效非负数值字段：{prefix}.tolerance_pct")
-                )
-
-            if (
-                aid
-                and anet
-                and _is_finite_number(raw_nom)
-                and _is_finite_number(raw_tol)
-                and float(raw_tol) >= 0
-            ):
-                assertions.append(
-                    _AssertionSpec(
-                        id=aid,
-                        net=anet,
-                        nominal_v=float(raw_nom),
-                        tolerance_pct=float(raw_tol),
+                    _l2_msg(
+                        f"acceptance_spec 缺少必需字段：{prefix} 必须二选一指定 net 或 element"
                     )
                 )
+                continue
+
+            if has_net:
+                raw_anet = item.get("net")
+                anet = ""
+                if not isinstance(raw_anet, str) or not raw_anet.strip():
+                    errors.append(_l2_msg(f"acceptance_spec 缺少必需字段：{prefix}.net"))
+                else:
+                    anet = raw_anet.strip()
+
+                if item.get("nominal_a") is not None:
+                    errors.append(_l2_msg(f"{prefix} 为网络电压断言，不能指定 nominal_a"))
+
+                raw_nom = item.get("nominal_v")
+                if not _is_finite_number(raw_nom):
+                    errors.append(
+                        _l2_msg(f"acceptance_spec 缺少有效数值字段：{prefix}.nominal_v")
+                    )
+
+                raw_tol = item.get("tolerance_pct")
+                if not _is_finite_number(raw_tol) or float(raw_tol) < 0:
+                    errors.append(
+                        _l2_msg(
+                            f"acceptance_spec 缺少有效非负数值字段：{prefix}.tolerance_pct"
+                        )
+                    )
+
+                if (
+                    id_valid
+                    and anet
+                    and item.get("nominal_a") is None
+                    and _is_finite_number(raw_nom)
+                    and _is_finite_number(raw_tol)
+                    and float(raw_tol) >= 0
+                ):
+                    assertions.append(
+                        _VoltageAssertionSpec(
+                            id=aid,
+                            net=anet,
+                            nominal_v=float(raw_nom),
+                            tolerance_pct=float(raw_tol),
+                        )
+                    )
+            else:
+                raw_elem = item.get("element")
+                aelem = ""
+                if not isinstance(raw_elem, str) or not raw_elem.strip():
+                    errors.append(
+                        _l2_msg(f"acceptance_spec 缺少必需字段：{prefix}.element")
+                    )
+                else:
+                    aelem = raw_elem.strip()
+
+                if item.get("nominal_v") is not None:
+                    errors.append(_l2_msg(f"{prefix} 为元件电流断言，不能指定 nominal_v"))
+
+                raw_nom_a = item.get("nominal_a")
+                if not _is_finite_number(raw_nom_a) or float(raw_nom_a) <= 0:
+                    errors.append(
+                        _l2_msg(f"acceptance_spec 缺少有效正数字段：{prefix}.nominal_a")
+                    )
+
+                raw_tol = item.get("tolerance_pct")
+                if not _is_finite_number(raw_tol) or float(raw_tol) < 0:
+                    errors.append(
+                        _l2_msg(
+                            f"acceptance_spec 缺少有效非负数值字段：{prefix}.tolerance_pct"
+                        )
+                    )
+
+                if (
+                    id_valid
+                    and aelem
+                    and item.get("nominal_v") is None
+                    and _is_finite_number(raw_nom_a)
+                    and float(raw_nom_a) > 0
+                    and _is_finite_number(raw_tol)
+                    and float(raw_tol) >= 0
+                ):
+                    assertions.append(
+                        _CurrentAssertionSpec(
+                            id=aid,
+                            element=aelem,
+                            nominal_a=float(raw_nom_a),
+                            tolerance_pct=float(raw_tol),
+                        )
+                    )
 
     # 5. models 校验
     models: dict[str, dict[str, Any]] = {}
@@ -523,20 +601,25 @@ def _build_netlist(
                 node_to_net[node_name] = net_name
                 node_map[net_name] = node_name
 
-    # 检查供电、地、断言网络在网表中是否存在
+    # 检查供电、地、电压断言网络在网表中是否存在
     if spec.supply_net not in node_map:
         errors.append(_l2_msg(f"供电网络 {spec.supply_net} 在网表中不存在"))
     if spec.ground_net not in node_map:
         errors.append(_l2_msg(f"参考地网络 {spec.ground_net} 在网表中不存在"))
     for assertion in spec.assertions:
-        if assertion.net not in node_map:
-            errors.append(
-                _l2_msg(f"断言 {assertion.id} 引用的网络 {assertion.net} 在网表中不存在")
-            )
-        elif node_map[assertion.net] == "0":
-            errors.append(
-                _l2_msg(f"断言 {assertion.id} 引用的网络 {assertion.net} 不能是参考地网络")
-            )
+        if isinstance(assertion, _VoltageAssertionSpec):
+            if assertion.net not in node_map:
+                errors.append(
+                    _l2_msg(
+                        f"断言 {assertion.id} 引用的网络 {assertion.net} 在网表中不存在"
+                    )
+                )
+            elif node_map[assertion.net] == "0":
+                errors.append(
+                    _l2_msg(
+                        f"断言 {assertion.id} 引用的网络 {assertion.net} 不能是参考地网络"
+                    )
+                )
 
     model_defs: list[str] = []
     elem_lines: list[str] = []
@@ -823,6 +906,35 @@ def _build_netlist(
         # 禁止静默跳过任何未知元件
         errors.append(_l2_msg(f"元件 {designator} 缺少模型映射"))
 
+    # 校验电流断言引用的元件存在且为 diode_vf 模型
+    sim_by_desig = {elem.designator: elem for elem in sim_elements}
+    for assertion in spec.assertions:
+        if isinstance(assertion, _CurrentAssertionSpec):
+            if assertion.element not in seen_designators:
+                errors.append(
+                    _l2_msg(
+                        f"断言 {assertion.id} 引用的元件 {assertion.element} 在网表中不存在"
+                    )
+                )
+                continue
+            elem = sim_by_desig.get(assertion.element)
+            if elem is None:
+                mcfg = spec.models.get(assertion.element)
+                raw_kind = mcfg.get("kind") if isinstance(mcfg, dict) else None
+                mkind = raw_kind.strip() if isinstance(raw_kind, str) else None
+                if mkind != "diode_vf":
+                    errors.append(
+                        _l2_msg(
+                            f"断言 {assertion.id} 引用的元件 {assertion.element} 不是 diode_vf 元件，当前电流断言仅支持 diode_vf 元件"
+                        )
+                    )
+            elif elem.kind != "diode_vf":
+                errors.append(
+                    _l2_msg(
+                        f"断言 {assertion.id} 引用的元件 {assertion.element}（类型 {elem.kind}）不是 diode_vf 元件，当前电流断言仅支持 diode_vf 元件"
+                    )
+                )
+
     if errors:
         return None, model_records, dict(sorted(node_map.items())), [], errors
 
@@ -890,9 +1002,22 @@ def _build_deck(
     """生成单工况点完整 ngspice deck，并返回该点必须解析出的全部量名。"""
     supply_node = node_map[spec.supply_net]
     non_gnd_nodes = sorted({node for node in node_map.values() if node != "0"})
+    sim_by_desig = {elem.designator: elem for elem in sim_elements}
+
+    # ngspice-44.2 需在 op 前显式 save 器件电流向量，才能在 tran 中通过 meas 读取
+    save_vars: list[str] = []
+    for assertion in spec.assertions:
+        if isinstance(assertion, _CurrentAssertionSpec):
+            elem = sim_by_desig[assertion.element]
+            assert elem.query_var is not None
+            if elem.query_var not in save_vars:
+                save_vars.append(elem.query_var)
 
     expected_vars: list[str] = []
-    control_lines: list[str] = ["op"]
+    control_lines: list[str] = []
+    if save_vars:
+        control_lines.append(f"save all {' '.join(save_vars)}")
+    control_lines.append("op")
 
     for node in non_gnd_nodes:
         expr = f"v({node})"
@@ -913,15 +1038,21 @@ def _build_deck(
     control_lines.append(f"tran {step_str} {stop_str}")
 
     for assertion in spec.assertions:
-        a_node = node_map[assertion.net]
         aid_lower = assertion.id.lower()
         min_name = f"{aid_lower}_min"
         max_name = f"{aid_lower}_max"
+        if isinstance(assertion, _VoltageAssertionSpec):
+            a_node = node_map[assertion.net]
+            expr = f"v({a_node})"
+        else:
+            elem = sim_by_desig[assertion.element]
+            assert elem.query_var is not None
+            expr = elem.query_var
         control_lines.append(
-            f"meas tran {min_name} min v({a_node}) from=0 to={stop_str}"
+            f"meas tran {min_name} min {expr} from=0 to={stop_str}"
         )
         control_lines.append(
-            f"meas tran {max_name} max v({a_node}) from=0 to={stop_str}"
+            f"meas tran {max_name} max {expr} from=0 to={stop_str}"
         )
         expected_vars.append(min_name)
         expected_vars.append(max_name)
@@ -1138,45 +1269,97 @@ def run(
         assertion_records: list[dict[str, Any]] = []
         for assertion in spec.assertions:
             aid_lower = assertion.id.lower()
-            tran_min_v = parsed[f"{aid_lower}_min"]
-            tran_max_v = parsed[f"{aid_lower}_max"]
-            op_v = op_nodes[assertion.net]
+            if isinstance(assertion, _VoltageAssertionSpec):
+                tran_min_v = parsed[f"{aid_lower}_min"]
+                tran_max_v = parsed[f"{aid_lower}_max"]
+                op_v = op_nodes[assertion.net]
 
-            bound_a = assertion.nominal_v * (1.0 - assertion.tolerance_pct / 100.0)
-            bound_b = assertion.nominal_v * (1.0 + assertion.tolerance_pct / 100.0)
-            low_v, high_v = (bound_a, bound_b) if bound_a <= bound_b else (bound_b, bound_a)
+                bound_a = assertion.nominal_v * (1.0 - assertion.tolerance_pct / 100.0)
+                bound_b = assertion.nominal_v * (1.0 + assertion.tolerance_pct / 100.0)
+                low_v, high_v = (
+                    (bound_a, bound_b) if bound_a <= bound_b else (bound_b, bound_a)
+                )
 
-            checks = (
-                ("op_v", op_v),
-                ("tran_min_v", tran_min_v),
-                ("tran_max_v", tran_max_v),
-            )
-            passed = True
-            for metric_name, val in checks:
-                if not (low_v <= val <= high_v):
-                    passed = False
-                    fail_reasons.append(
-                        _l2_msg(
-                            f"Vin={vin_v}V 断言 {assertion.id}（网络 {assertion.net}）的 "
-                            f"{metric_name}={val:.6g}V 超出允许区间 [{low_v:.6g}V, {high_v:.6g}V]"
+                checks = (
+                    ("op_v", op_v),
+                    ("tran_min_v", tran_min_v),
+                    ("tran_max_v", tran_max_v),
+                )
+                passed = True
+                for metric_name, val in checks:
+                    if not (low_v <= val <= high_v):
+                        passed = False
+                        fail_reasons.append(
+                            _l2_msg(
+                                f"Vin={vin_v}V 断言 {assertion.id}（网络 {assertion.net}）的 "
+                                f"{metric_name}={val:.6g}V 超出允许区间 [{low_v:.6g}V, {high_v:.6g}V]"
+                            )
                         )
-                    )
 
-            tran_summary[assertion.id] = {"min_v": tran_min_v, "max_v": tran_max_v}
-            assertion_records.append(
-                {
-                    "id": assertion.id,
-                    "net": assertion.net,
-                    "nominal_v": assertion.nominal_v,
-                    "tolerance_pct": assertion.tolerance_pct,
-                    "low_v": low_v,
-                    "high_v": high_v,
-                    "op_v": op_v,
-                    "tran_min_v": tran_min_v,
-                    "tran_max_v": tran_max_v,
-                    "pass": passed,
+                tran_summary[assertion.id] = {
+                    "min_v": tran_min_v,
+                    "max_v": tran_max_v,
                 }
-            )
+                assertion_records.append(
+                    {
+                        "id": assertion.id,
+                        "net": assertion.net,
+                        "nominal_v": assertion.nominal_v,
+                        "tolerance_pct": assertion.tolerance_pct,
+                        "low_v": low_v,
+                        "high_v": high_v,
+                        "op_v": op_v,
+                        "tran_min_v": tran_min_v,
+                        "tran_max_v": tran_max_v,
+                        "pass": passed,
+                    }
+                )
+            else:
+                tran_min_a = parsed[f"{aid_lower}_min"]
+                tran_max_a = parsed[f"{aid_lower}_max"]
+                op_a = op_elements[assertion.element]["i"]
+
+                bound_a = assertion.nominal_a * (1.0 - assertion.tolerance_pct / 100.0)
+                bound_b = assertion.nominal_a * (1.0 + assertion.tolerance_pct / 100.0)
+                low_a, high_a = (
+                    (bound_a, bound_b) if bound_a <= bound_b else (bound_b, bound_a)
+                )
+
+                checks = (
+                    ("op_a", op_a),
+                    ("tran_min_a", tran_min_a),
+                    ("tran_max_a", tran_max_a),
+                )
+                passed = True
+                for metric_name, val in checks:
+                    if not (low_a <= val <= high_a):
+                        passed = False
+                        fail_reasons.append(
+                            _l2_msg(
+                                f"Vin={vin_v}V 断言 {assertion.id}（元件 {assertion.element} 电流）的 "
+                                f"{metric_name}={val:.6g}A 超出允许区间 [{low_a:.6g}A, {high_a:.6g}A]"
+                            )
+                        )
+
+                tran_summary[assertion.id] = {
+                    "min_a": tran_min_a,
+                    "max_a": tran_max_a,
+                }
+                assertion_records.append(
+                    {
+                        "id": assertion.id,
+                        "element": assertion.element,
+                        "quantity": "current",
+                        "nominal_a": assertion.nominal_a,
+                        "tolerance_pct": assertion.tolerance_pct,
+                        "low_a": low_a,
+                        "high_a": high_a,
+                        "op_a": op_a,
+                        "tran_min_a": tran_min_a,
+                        "tran_max_a": tran_max_a,
+                        "pass": passed,
+                    }
+                )
 
         points.append(
             {

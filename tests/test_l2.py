@@ -121,6 +121,11 @@ l2:
       nominal_v: 3.3
       tolerance_pct: 5
       source: 用户设定
+    - id: I_D1
+      element: D1
+      nominal_a: 1.3e-3
+      tolerance_pct: 20
+      source: 案例设定值（LED 设计电流 1.3mA ±20%）
   models:
     J1:
       kind: port
@@ -200,15 +205,37 @@ def test_l2_case1_pass_with_real_ngspice(tmp_path: Path):
     points = res.details["points"]
     assert [pt["vin_v"] for pt in points] == [4.75, 5.0, 5.25]
     for pt in points:
-        assert len(pt["assertions"]) == 1
-        a = pt["assertions"][0]
-        assert a["id"] == "V_3V3"
-        assert a["pass"] is True
-        assert a["op_v"] == pytest.approx(3.3, abs=1e-4)
-        assert a["low_v"] <= a["tran_min_v"] <= a["high_v"]
-        assert a["low_v"] <= a["tran_max_v"] <= a["high_v"]
-        assert pt["tran"]["V_3V3"]["min_v"] == a["tran_min_v"]
-        assert pt["tran"]["V_3V3"]["max_v"] == a["tran_max_v"]
+        assert len(pt["assertions"]) == 2
+        assertions_by_id = {item["id"]: item for item in pt["assertions"]}
+        assert set(assertions_by_id.keys()) == {"V_3V3", "I_D1"}
+
+        a_v = assertions_by_id["V_3V3"]
+        assert a_v["id"] == "V_3V3"
+        assert a_v["net"] == "3V3"
+        assert "quantity" not in a_v
+        assert a_v["pass"] is True
+        assert a_v["op_v"] == pytest.approx(3.3, abs=1e-4)
+        assert a_v["low_v"] <= a_v["tran_min_v"] <= a_v["high_v"]
+        assert a_v["low_v"] <= a_v["tran_max_v"] <= a_v["high_v"]
+        assert pt["tran"]["V_3V3"]["min_v"] == a_v["tran_min_v"]
+        assert pt["tran"]["V_3V3"]["max_v"] == a_v["tran_max_v"]
+
+        a_i = assertions_by_id["I_D1"]
+        assert a_i["id"] == "I_D1"
+        assert a_i["element"] == "D1"
+        assert a_i["quantity"] == "current"
+        assert a_i["nominal_a"] == pytest.approx(1.3e-3)
+        assert a_i["tolerance_pct"] == 20
+        assert a_i["low_a"] == pytest.approx(1.3e-3 * 0.8)
+        assert a_i["high_a"] == pytest.approx(1.3e-3 * 1.2)
+        assert a_i["pass"] is True
+        assert a_i["op_a"] == pytest.approx(1.3e-3, rel=0.01)
+        assert a_i["low_a"] <= a_i["tran_min_a"] <= a_i["high_a"]
+        assert a_i["low_a"] <= a_i["tran_max_a"] <= a_i["high_a"]
+        assert pt["tran"]["I_D1"] == {
+            "min_a": a_i["tran_min_a"],
+            "max_a": a_i["tran_max_a"],
+        }
 
         elements = pt["op"]["elements"]
         assert set(elements.keys()) == {"R1", "C1", "C2", "D1", "U1"}
@@ -233,6 +260,125 @@ def test_l2_case1_pass_with_real_ngspice(tmp_path: Path):
         assert supply["i"] == pytest.approx(1.3e-3, rel=0.01)
 
 
+def test_l2_led_open_circuit_fails_current_assertion(tmp_path: Path):
+    """LED 阳极断开到孤立网络 M1_OPEN：D1 电流为 0，应判 FAIL（非 ERROR）且理由含 I_D1。"""
+    spec_path = _write_spec(tmp_path)
+    open_enet = copy.deepcopy(CASE1_ENET)
+    open_enet["components"]["gge5"]["pinInfoMap"]["1"]["net"] = "M1_OPEN"
+
+    res = l2.run(json.dumps(open_enet, ensure_ascii=False), spec_path)
+
+    assert res.status == "FAIL"
+    assert res.reasons
+    assert all(r.startswith("[L2] ") for r in res.reasons)
+    assert any("I_D1" in r and "元件 D1 电流" in r and "op_a=" in r for r in res.reasons)
+    assert not any("V_3V3" in r for r in res.reasons)
+
+    for pt in res.details["points"]:
+        by_id = {item["id"]: item for item in pt["assertions"]}
+        assert by_id["V_3V3"]["pass"] is True
+        assert by_id["I_D1"]["pass"] is False
+        assert abs(by_id["I_D1"]["op_a"]) < 1e-6
+
+
+def test_l2_r1_to_5v_overcurrent_fails_current_assertion(tmp_path: Path):
+    """R1 原接 3V3 的引脚改接 5V：LED 过流约 3.0mA 超出 1.56mA 上限，I_D1 FAIL 且 V_3V3 仍 PASS。"""
+    spec_path = _write_spec(tmp_path)
+    bad_enet = copy.deepcopy(CASE1_ENET)
+    bad_enet["components"]["gge6"]["pinInfoMap"]["2"]["net"] = "5V"
+
+    res = l2.run(json.dumps(bad_enet, ensure_ascii=False), spec_path)
+
+    assert res.status == "FAIL"
+    assert res.reasons
+    assert all(r.startswith("[L2] ") for r in res.reasons)
+    assert any("I_D1" in r and "元件 D1 电流" in r for r in res.reasons)
+    assert not any("V_3V3" in r for r in res.reasons)
+
+    for pt in res.details["points"]:
+        by_id = {item["id"]: item for item in pt["assertions"]}
+        assert by_id["V_3V3"]["pass"] is True
+        assert by_id["I_D1"]["pass"] is False
+        assert by_id["I_D1"]["high_a"] == pytest.approx(1.56e-3)
+        assert by_id["I_D1"]["op_a"] > by_id["I_D1"]["high_a"]
+
+    pt_5v = res.details["points"][1]
+    assert pt_5v["vin_v"] == 5.0
+    i_d1_5v = {item["id"]: item for item in pt_5v["assertions"]}["I_D1"]
+    assert i_d1_5v["op_a"] == pytest.approx(3.0e-3, rel=0.05)
+
+
+def test_l2_current_assertion_nonexistent_element_is_error(tmp_path: Path):
+    spec = _case1_spec_dict()
+    spec["l2"]["assertions"][1]["element"] = "D99"
+    spec_path = _write_spec(tmp_path, spec)
+
+    res = l2.run(json.dumps(CASE1_ENET, ensure_ascii=False), spec_path)
+
+    assert res.status == "ERROR"
+    assert res.reasons
+    assert all(r.startswith("[L2] ") for r in res.reasons)
+    assert any("D99" in r for r in res.reasons)
+
+
+@pytest.mark.parametrize("bad_element", ["R1", "U1", "J1"])
+def test_l2_current_assertion_non_diode_element_is_error(
+    tmp_path: Path, bad_element: str
+):
+    spec = _case1_spec_dict()
+    spec["l2"]["assertions"][1]["element"] = bad_element
+    spec_path = _write_spec(tmp_path, spec)
+
+    res = l2.run(json.dumps(CASE1_ENET, ensure_ascii=False), spec_path)
+
+    assert res.status == "ERROR"
+    assert res.reasons
+    assert all(r.startswith("[L2] ") for r in res.reasons)
+    assert any(bad_element in r and "diode_vf" in r for r in res.reasons)
+
+
+def test_l2_assertion_both_net_and_element_is_error(tmp_path: Path):
+    spec = _case1_spec_dict()
+    spec["l2"]["assertions"][1]["net"] = "3V3"
+    spec_path = _write_spec(tmp_path, spec)
+
+    res = l2.run(json.dumps(CASE1_ENET, ensure_ascii=False), spec_path)
+
+    assert res.status == "ERROR"
+    assert res.reasons
+    assert all(r.startswith("[L2] ") for r in res.reasons)
+    assert any("net" in r and "element" in r for r in res.reasons)
+
+
+def test_l2_assertion_missing_both_net_and_element_is_error(tmp_path: Path):
+    spec = _case1_spec_dict()
+    del spec["l2"]["assertions"][1]["element"]
+    spec_path = _write_spec(tmp_path, spec)
+
+    res = l2.run(json.dumps(CASE1_ENET, ensure_ascii=False), spec_path)
+
+    assert res.status == "ERROR"
+    assert res.reasons
+    assert all(r.startswith("[L2] ") for r in res.reasons)
+    assert any("net" in r and "element" in r for r in res.reasons)
+
+
+@pytest.mark.parametrize("bad_nominal_a", [0, -1.3e-3, "1.3e-3", True])
+def test_l2_current_assertion_invalid_nominal_a_is_error(
+    tmp_path: Path, bad_nominal_a: Any
+):
+    spec = _case1_spec_dict()
+    spec["l2"]["assertions"][1]["nominal_a"] = bad_nominal_a
+    spec_path = _write_spec(tmp_path, spec)
+
+    res = l2.run(json.dumps(CASE1_ENET, ensure_ascii=False), spec_path)
+
+    assert res.status == "ERROR"
+    assert res.reasons
+    assert all(r.startswith("[L2] ") for r in res.reasons)
+    assert any("nominal_a" in r for r in res.reasons)
+
+
 def test_l2_dropout_out_of_tolerance_fails(tmp_path: Path):
     spec = _case1_spec_dict()
     spec["l2"]["models"]["U1"]["vdropout_v"] = 2.0
@@ -246,6 +392,7 @@ def test_l2_dropout_out_of_tolerance_fails(tmp_path: Path):
     assert any("Vin=4.75" in r for r in res.reasons)
     pt_475 = res.details["points"][0]
     assert pt_475["vin_v"] == 4.75
+    assert pt_475["assertions"][0]["id"] == "V_3V3"
     assert pt_475["assertions"][0]["pass"] is False
     assert pt_475["assertions"][0]["op_v"] == pytest.approx(2.75, abs=1e-4)
 

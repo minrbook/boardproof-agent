@@ -16,6 +16,11 @@ l2:
       nominal_v: 3.3
       tolerance_pct: 5                # 用户设定 ±5%
       source: 用户设定
+    - id: I_D1
+      element: D1
+      nominal_a: 1.3e-3
+      tolerance_pct: 20
+      source: 案例设定值（LED 设计电流 1.3mA ±20%）
   models:
     J1:
       kind: port
