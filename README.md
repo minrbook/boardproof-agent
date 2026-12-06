@@ -6,7 +6,7 @@
 
 **状态：开发中**
 
-本仓库尚在实现中，目前含案例 1 的重建脚本与 L2 断言文件 `cases/case1_pwr_led/`（不含工程文件本身，原因见该目录 README），不含验收结果或基准数据。已实现：总放行仲裁器 `verdict_arbiter`（六态、优先级、规则 A）、`boardproof doctor` 环境检查（要求 `lceda-pro` 编辑器会话已连接，`connected:false` 报 `ENV_NOT_READY`）、`boardproof verify <工程> [--out DIR] [--spec PATH]` 的 L1（官方 ERC/DRC + BOM 最小门禁，BOM 现货核验未做；2026-12-06 定稿规则：原理图 ERC/DRC 的 warn 级违规不再阻断，改为进入 `conditionals`，总结论最高 `CONDITIONAL`，error / fatalError / 未知类型违规、PCB DRC failed 及空 BOM 仍为阻断）与 L2（ngspice 批处理仿真，按 `--spec` 或工程目录下 `acceptance_spec.yaml` 执行 `.op` 与 `.tran` 并校验节点断言，失败或层错误均阻断）。L3–L8 尚未实现，其中 L7 默认非必需（不列入 `not_run`，仅严格模式下必需；严格模式、`--profile`、`--skip-llm` 参数尚未实现），默认模式下 `verify` 将必需但未执行的 L3–L6、L8（共 5 个）列入 `not_run`，因此当前最高结论仍为 `CONDITIONAL`，不可能出 `VERIFIED`。证据包 schema_version 4 把阻断原因、人工 ECO、灰区项、未执行层分别写入 `blocking_reasons`、`human_eco`、`conditionals`、`not_run`，并在 `layers.L2` 记录仿真详情与工作点。
+本仓库尚在实现中，目前含案例 1 的重建脚本与 L2/L3 规约文件 `cases/case1_pwr_led/`（不含工程文件本身，原因见该目录 README），不含验收结果或基准数据。已实现：总放行仲裁器 `verdict_arbiter`（六态、优先级、规则 A）、`boardproof doctor` 环境检查（要求 `lceda-pro` 编辑器会话已连接，`connected:false` 报 `ENV_NOT_READY`）、`boardproof verify <工程> [--out DIR] [--spec PATH]` 的 L1（官方 ERC/DRC + BOM 最小门禁，BOM 现货核验未做；2026-12-06 定稿规则：原理图 ERC/DRC 的 warn 级违规不再阻断，改为进入 `conditionals`，总结论最高 `CONDITIONAL`，error / fatalError / 未知类型违规、PCB DRC failed 及空 BOM 仍为阻断）、L2（ngspice 批处理仿真，按 `--spec` 或工程目录下 `acceptance_spec.yaml` 执行 `.op` 与 `.tran` 并校验节点断言，失败或层错误均阻断）与 L3（NASA EEE-INST-002 降额核算，工作应力取 L2 `.op` 最差工况值，降额系数写在包内 `src/boardproof/profiles/desktop.yaml` 与 `strict.yaml`，当前 `verify` 固定使用默认 `desktop` profile，超过绝对额定阻断，超过降额限或手册缺关键参数记未检进入 `conditionals`）。L4–L8 尚未实现，其中 L7 默认非必需（不列入 `not_run`，仅严格模式下必需；`strict` 降额 profile 已有文件与测试覆盖，但严格模式、`--profile`、`--skip-llm` 参数尚未实现），默认模式下 `verify` 将必需但未执行的 L4–L6、L8（共 4 个）列入 `not_run`，因此当前最高结论仍为 `CONDITIONAL`，不可能出 `VERIFIED`。证据包 schema_version 5 把阻断原因、人工 ECO、灰区项、未执行层分别写入 `blocking_reasons`、`human_eco`、`conditionals`、`not_run`，并在 `layers.L2` 记录仿真详情与工作点、在 `layers.L3` 记录降额 profile、逐项判定行、额定值来源与未检项。
 
 ## 定位
 
@@ -41,17 +41,18 @@ boardproof doctor   # 探测 lceda-pro 与 ngspice，不可用则报 ENV_NOT_REA
 
 ### 用法
 
-- `boardproof verify <工程路径> [--out DIR] [--spec PATH]`：工程为 `.eprj2` 单文件或 `.eprj3`（文件夹内的 `xxx.eprj3`，也可直接传该文件夹）；`--spec` 指定 L2 断言文件 `acceptance_spec.yaml`，未传时默认取工程目录下同名文件，两者都没有则 L2 判层错误（阻断，失败闭合）。在临时副本上运行，不改动原工程，且仅在 `lceda-pro` 服务由本次 `verify` 自行拉起时才执行 `lceda-pro stop`（运行前已启动的服务保留不停止）；证据包写入 `<DIR>/<工程名>_<时间戳>/trust_evidence_pack.json`，默认 `DIR` 为 `evidence_out`。退出码暂定：`VERIFIED` 返回 0，其余返回 1（正式数值待定）。
-- `verify` 输出与证据包字段：CLI 第一行输出总结论，之后仅在非空时依次输出 `阻断原因：`、`人工 ECO：`、`灰区项：`、`未执行（必需）：` 四段（每项一行 `- 文本`），最后一行输出 `证据包：<路径>`；对应证据包（`schema_version` 4）中，`blocking_reasons` 为确定性阻断原因（`HOLD_FOR_HUMAN_ECO` / `CONDITIONAL` / `VERIFIED` 时为空），`human_eco` 为人工 ECO 事项（所有结论下原样保留），`conditionals` 为灰区项，`not_run` 为必需但未执行的层（不带前缀）；L2 详细字段位于 `layers.L2`（含 `status`、spec 路径与 SHA-256、ngspice 版本、生成的 SPICE 网表、各元件模型记录、网络映射，以及各工况点的节点电压、元件工作点、电源电流、瞬态最小/最大值与断言结果，工作点供后续 L3 降额使用）。实测示例片段：
+- `boardproof verify <工程路径> [--out DIR] [--spec PATH]`：工程为 `.eprj2` 单文件或 `.eprj3`（文件夹内的 `xxx.eprj3`，也可直接传该文件夹）；`--spec` 指定 L2 断言与 L3 降额配置文件 `acceptance_spec.yaml`，未传时默认取工程目录下同名文件，两者都没有则 L2 判层错误（阻断，失败闭合，L3 亦判层错误）；L3 当前固定使用包内默认 `desktop` profile（未提供 `--profile` 参数）。在临时副本上运行，不改动原工程，且仅在 `lceda-pro` 服务由本次 `verify` 自行拉起时才执行 `lceda-pro stop`（运行前已启动的服务保留不停止）；证据包写入 `<DIR>/<工程名>_<时间戳>/trust_evidence_pack.json`，默认 `DIR` 为 `evidence_out`。退出码暂定：`VERIFIED` 返回 0，其余返回 1（正式数值待定）。
+- `verify` 输出与证据包字段：CLI 第一行输出总结论，之后仅在非空时依次输出 `阻断原因：`、`人工 ECO：`、`灰区项：`、`未执行（必需）：` 四段（每项一行 `- 文本`），最后一行输出 `证据包：<路径>`；对应证据包（`schema_version` 5）中，`blocking_reasons` 为确定性阻断原因（`HOLD_FOR_HUMAN_ECO` / `CONDITIONAL` / `VERIFIED` 时为空），`human_eco` 为人工 ECO 事项（所有结论下原样保留），`conditionals` 为灰区项，`not_run` 为必需但未执行的层（不带前缀）；L2 详细字段位于 `layers.L2`（含 `status`、spec 路径与 SHA-256、ngspice 版本、生成的 SPICE 网表、各元件模型记录、网络映射，以及各工况点的节点电压、元件工作点、电源电流、瞬态最小/最大值与断言结果，工作点供 L3 降额使用）；L3 详细字段位于 `layers.L3`（含 `status`、`profile` 名称/SHA-256/分界/文献、环境温度、spec 路径与 SHA-256、逐项判定行 `rows`、`unchecked`、`ratings`、`rating_notes`、`skipped_rules`）。实测示例片段：
 
   ```json
   {
     "verdict": "CONDITIONAL",
     "blocking_reasons": [],
     "human_eco": [],
-    "conditionals": [],
+    "conditionals": [
+      "[L3] D1 结温未检：器件手册未给出 Tjmax/热阻（缺 tj_max_c、theta_ja_c_per_w），不编造数值，也不视为通过"
+    ],
     "not_run": [
-      "L3 降额",
       "L4 爬电/电气间隙",
       "L5 I²R 估算",
       "L6 变异击杀率",
@@ -83,11 +84,11 @@ lceda-pro doctor   # 返回 JSON 信封；`value.connected` 为 false 属正常�
 
 ## 八层证据
 
-以下为设计中的八层证据，当前第 1 层已实现最小门禁、第 2 层已实现，第 3–8 层**尚未实现**：
+以下为设计中的八层证据，当前第 1 层已实现最小门禁、第 2、3 层已实现，第 4–8 层**尚未实现**：
 
 1. **官方 CLI ERC/DRC + BOM 硬门禁** [已实现最小门禁（现货核验未做）]：用 `lceda-pro` 独立重跑 ERC/DRC，并校验制造包（Gerber / BOM / CPL）非空、BOM 立创编号与现货；其中原理图 ERC/DRC 的 warn 级违规不再阻断，改为进入 `conditionals`（总结论最高 `CONDITIONAL`），error / fatalError / 未知类型违规、PCB DRC failed 及空 BOM 仍判 `FAIL`（`BLOCKED`）。
-2. **ngspice 批处理仿真** [已实现]：从 `lceda-pro` 导出的 `.enet`（JLCEDA 网表 JSON）自行转换为 SPICE 网表，按 `--spec` 指定的 `acceptance_spec.yaml`（未传时默认取工程目录下同名文件）对各工况执行 `.op` 与 `.tran`（瞬态从 `.op` 工作点起跑，不含上电过程）并校验节点断言；R、C 用 ngspice 内置理想元件，LED 用通用二极管模型（由 spec 给出 Vf 设定值与对应电流、N=2，按此反算 IS，不引用厂商数据，证据中标注 `generic`），LDO 用自写理想行为级子电路（输出 = min(Vset, Vin − Vdropout)，不含限流、静态电流与动态响应，证据中标注 `ideal`），电源连接器由理想直流电压源代替。代码不内置任何阈值、容差、压差、工况默认值，全部来自 spec。断言超出区间判 `FAIL`（阻断）；缺 spec 或 spec 缺字段、元件缺模型映射、网表导出失败、ngspice 不可用/超时（spec 中 `ngspice_timeout_s`）/非零退出、日志命中不收敛或奇异矩阵等特征、`.meas` 或 print 结果缺失均判层错误（阻断，失败闭合）。证据包（`schema_version` 4）的 `layers.L2` 记录 `status`、spec 路径与 SHA-256、ngspice 版本、生成的 SPICE 网表、每个元件的模型记录（`kind`、参数、`ideal`/`generic` 标记、来源）、网络映射，以及每个工况点的节点电压、元件工作点（电压、电流、功耗）、电源电流、瞬态最小/最大值与断言结果，工作点供后续 L3 降额使用。
-3. **NASA EEE-INST-002 降额** [尚未实现]：按公开的 NASA EEE-INST-002（April 2008 + Addendum I）规则核算器件应力。
+2. **ngspice 批处理仿真** [已实现]：从 `lceda-pro` 导出的 `.enet`（JLCEDA 网表 JSON）自行转换为 SPICE 网表，按 `--spec` 指定的 `acceptance_spec.yaml`（未传时默认取工程目录下同名文件）对各工况执行 `.op` 与 `.tran`（瞬态从 `.op` 工作点起跑，不含上电过程）并校验节点断言；R、C 用 ngspice 内置理想元件，LED 用通用二极管模型（由 spec 给出 Vf 设定值与对应电流、N=2，按此反算 IS，不引用厂商数据，证据中标注 `generic`），LDO 用自写理想行为级子电路（输出 = min(Vset, Vin − Vdropout)，不含限流、静态电流与动态响应，证据中标注 `ideal`），电源连接器由理想直流电压源代替。代码不内置任何阈值、容差、压差、工况默认值，全部来自 spec。断言超出区间判 `FAIL`（阻断）；缺 spec 或 spec 缺字段、元件缺模型映射、网表导出失败、ngspice 不可用/超时（spec 中 `ngspice_timeout_s`）/非零退出、日志命中不收敛或奇异矩阵等特征、`.meas` 或 print 结果缺失均判层错误（阻断，失败闭合）。证据包（`schema_version` 5）的 `layers.L2` 记录 `status`、spec 路径与 SHA-256、ngspice 版本、生成的 SPICE 网表、每个元件的模型记录（`kind`、参数、`ideal`/`generic` 标记、来源）、网络映射，以及每个工况点的节点电压、元件工作点（电压、电流、功耗）、电源电流、瞬态最小/最大值与断言结果，工作点供 L3 降额使用。
+3. **NASA EEE-INST-002 降额** [已实现]：依据公开的 NASA/TP—2003–212242（EEE-INST-002，2008-04 Incorporated Addendum 1，<https://nepp.nasa.gov/docuploads/FFB52B88-36AE-4378-A05B2C084B5EE2CC/EEE-INST-002_add1.pdf>）核算器件应力。工作应力取 L2 各工况点 `.op` 结果的最差值，L2 层错误时 L3 判层错误。降额系数写在包内 profile：`src/boardproof/profiles/desktop.yaml`（默认，环境温度 40°C）与 `src/boardproof/profiles/strict.yaml`，每个系数附文献编号、表号与 PDF 页码，`desktop` 偏离原文处逐条标注 `desktop_choice` 及理由；`strict` 目前仅有配置文件与测试覆盖，未提供 `--profile` 参数（`verify` 固定用 `desktop`）。默认 `desktop` profile 要点：电阻（RM 行）功率 0.60、电压 0.80 且不超过 `√(P降额×R)`、T1=70°C 起线性降额到 118°C 为 0；陶瓷电容电压 0.60（不采用「<10V 至少额定 100V」硬条件）；LED 按通用二极管行 `If` 0.50、`PIV` 0.70、`Pd` 0.50，并检查环境温度不超过器件工作温度上限；线性稳压器按 M4（PEM），输入电压 0.80（降额分母取推荐工作条件，应力比 1.0 分母取绝对极限）、输出电流 0.70、结温取 `0.70×额定` 与 85°C 较低者、`VIN−VOUT` 按手册最大输入输出差的 0.9，结温按 `Tj=Ta+Pd×θJA` 估算且 `Pd` 按手册最大静态电流补入 `Iq_max×Vin`（弥补 L2 理想 LDO 不含静态电流）；连接器电流按厂家额定、电压按 25%×耐压、温度按额定减 25°C。分界：`desktop` 下超过厂家绝对额定（应力比 > 1.0）阻断，超过降额限但未超额定为灰区（进入 `conditionals`，结论最高 `CONDITIONAL`）；`strict` 按原文，超过降额限即阻断，启用陶瓷电容 `<10V` 至少额定 100V 硬条件，连接器电压取 25%×耐压与 75%×额定工作电压较小者，连接器触点电流需按线规（工程未给出时记未检）。额定值先读 `.enet` 中立创库元件 `props`（如 `Power(Watts)`、`Voltage Rating`、`Current Rating`、`Operating Temperature`），读不到才用 spec 的 `l3.parts.<位号>.ratings` 回落表（每项带值、文档、URL、位置，手册 PDF 不入库），两边数值不同时以立创库属性为准并在证据 `rating_notes` 记录，两边均缺失或位号在 spec 中缺降额类别均判层错误（阻断）。器件手册缺少的数据不编造，对应检查项记为「未检」进入 `conditionals`，不视为通过。证据包（`schema_version` 5）的 `layers.L3` 记录 `status`、`profile`（名称、SHA-256、分界、文献）、环境温度、spec 路径与 SHA-256、逐项判定行 `rows`（位号、应力项、工作应力、最差工况 `Vin`、额定、降额限、系数、额定应力比、降额应力比、状态、profile 出处）、`unchecked`、`ratings`（每个额定值的来源）、`rating_notes`、`skipped_rules`。
 4. **自研爬电 / 电气间隙几何** [尚未实现]：用自研几何引擎核验间距；阈值由用户自行提供，不内置 IEC/GB 安规或载流数值表。
 5. **可选走线载流 / I²R 估算** [尚未实现]：该层只可导向 `CONDITIONAL`，不单独产出 `BLOCKED`。
 6. **隔离沙箱故障注入 / 变异击杀率** [尚未实现]：对检查器做自测；不达标则给出 `UNVERIFIED_CHECKER`。
