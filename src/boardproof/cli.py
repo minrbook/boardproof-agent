@@ -20,11 +20,17 @@ def main(argv: list[str] | None = None) -> None:
         metavar="DIR",
         help=f"证据包输出目录（默认：{DEFAULT_OUT_DIR}）",
     )
+    verify_parser.add_argument(
+        "--spec",
+        default=None,
+        metavar="PATH",
+        help="L2 断言文件 acceptance_spec.yaml；默认取工程目录下同名文件，缺失则 L2 判层错误",
+    )
 
     args = parser.parse_args(argv)
 
     if args.command == "verify":
-        decision, pack_path = run_verify(args.project, args.out)
+        decision, pack_path = run_verify(args.project, args.out, spec_path=args.spec)
         print(decision.verdict.value)
         for title, items in (
             ("阻断原因：", decision.reasons),

@@ -1,4 +1,4 @@
-# 使用假 lceda-pro 测试替身验证 verify 主流程、仲裁、清理、隔离保护与 CLI。
+# 使用假 lceda-pro 测试替身验证 verify 主流程、L1/L2 组合、仲裁、清理、隔离保护与 CLI。
 # 这是测试替身（test double），按预设脚本返回固定 JSON，用于验证 BoardProof 自身的判定与清理逻辑；不是真实 lceda-pro 的运行结果，也不代表任何工程已通过验证。
 
 import base64
@@ -17,6 +17,7 @@ from boardproof.cli import main
 from boardproof.verdict_arbiter import Decision, Verdict
 from boardproof.verify import (
     L1_LAYER_LABEL,
+    L2_LAYER_LABEL,
     UNIMPLEMENTED_LAYERS,
     project_hash,
     resolve_project,
@@ -32,6 +33,143 @@ CLI_SECTIONS: tuple[tuple[str, str], ...] = (
     ("灰区项：", "conditionals"),
     ("未执行（必需）：", "not_run"),
 )
+
+# 案例 1 实测精简 .enet 网表（用于 verify 集成测试，驱动真实 ngspice 运行 L2）
+CASE1_ENET_TEXT = json.dumps(
+    {
+        "version": "2.0.0",
+        "components": {
+            "gge1": {
+                "props": {
+                    "Designator": "J1",
+                    "Name": "={Manufacturer Part}",
+                    "Manufacturer Part": "PZ254V-11-02P",
+                    "Supplier Part": "C492401",
+                },
+                "pinInfoMap": {
+                    "1": {"name": "1", "number": "1", "net": "5V"},
+                    "2": {"name": "2", "number": "2", "net": "GND"},
+                },
+            },
+            "gge2": {
+                "props": {
+                    "Designator": "C1",
+                    "Name": "={Value}",
+                    "Voltage Rating": "25V",
+                    "Value": "10uF",
+                    "Manufacturer Part": "CL21A106KAYNNNE",
+                    "Supplier Part": "C15850",
+                },
+                "pinInfoMap": {
+                    "1": {"name": "1", "number": "1", "net": "5V"},
+                    "2": {"name": "2", "number": "2", "net": "GND"},
+                },
+            },
+            "gge3": {
+                "props": {
+                    "Designator": "U1",
+                    "Name": "={Manufacturer Part}",
+                    "Voltage Dropout": "1.3V@(1A)",
+                    "Output Voltage": "3.3V",
+                    "Manufacturer Part": "AMS1117-3.3",
+                    "Supplier Part": "C2891839",
+                },
+                "pinInfoMap": {
+                    "1": {"name": "ADJ(GND)", "number": "1", "net": "GND"},
+                    "2": {"name": "VOUT", "number": "2", "net": "3V3"},
+                    "3": {"name": "VIN", "number": "3", "net": "5V"},
+                    "4": {"name": "VOUT", "number": "4", "net": "3V3"},
+                },
+            },
+            "gge4": {
+                "props": {
+                    "Designator": "C2",
+                    "Name": "={Value}",
+                    "Voltage Rating": "25V",
+                    "Value": "10uF",
+                    "Manufacturer Part": "CL21A106KAYNNNE",
+                    "Supplier Part": "C15850",
+                },
+                "pinInfoMap": {
+                    "1": {"name": "1", "number": "1", "net": "3V3"},
+                    "2": {"name": "2", "number": "2", "net": "GND"},
+                },
+            },
+            "gge5": {
+                "props": {
+                    "Designator": "D1",
+                    "Name": "={Manufacturer Part}",
+                    "Forward Current": "20mA",
+                    "Power(Watts)": "40mW",
+                    "Voltage - Forward(Vf)": "1.8V~2.4V",
+                    "Manufacturer Part": "KT-0603R",
+                    "Supplier Part": "C2286",
+                },
+                "pinInfoMap": {
+                    "1": {"name": "A", "number": "1", "net": "LED_A"},
+                    "2": {"name": "K", "number": "2", "net": "GND"},
+                },
+            },
+            "gge6": {
+                "props": {
+                    "Designator": "R1",
+                    "Name": "={Value}",
+                    "Power(Watts)": "100mW",
+                    "Value": "1kΩ",
+                    "Manufacturer Part": "0603WAF1001T5E",
+                    "Supplier Part": "C21190",
+                },
+                "pinInfoMap": {
+                    "1": {"name": "1", "number": "1", "net": "LED_A"},
+                    "2": {"name": "2", "number": "2", "net": "3V3"},
+                },
+            },
+        },
+    },
+    ensure_ascii=False,
+)
+
+CASE1_SPEC_YAML = """
+schema_version: 1
+l2:
+  supply:
+    net: 5V
+    ground_net: GND
+    vin_points_v: [4.75, 5.0, 5.25]
+  tran:
+    step_s: 1.0e-6
+    stop_s: 1.0e-3
+    note: 瞬态从 .op 工作点起跑，不含上电过程
+  ngspice_timeout_s: 60
+  assertions:
+    - id: V_3V3
+      net: 3V3
+      nominal_v: 3.3
+      tolerance_pct: 5
+      source: 用户设定
+  models:
+    J1:
+      kind: port
+      note: 输入连接器，仿真中由 supply 理想直流电压源代替
+    U1:
+      kind: ideal_ldo
+      pins: {in: "3", out: ["2", "4"], gnd: "1"}
+      vset_v: 3.3
+      vdropout_v: 1.3
+      ideal: true
+      note: 理想行为级 LDO（自写），输出 = min(Vset, Vin − Vdropout)
+      source:
+        document: AMS1117 数据手册
+        value: 1.3V
+    D1:
+      kind: diode_vf
+      pins: {anode: "1", cathode: "2"}
+      vf_v: 2.0
+      at_current_a: 1.3e-3
+      n: 2
+      generic: true
+      note: 通用二极管模型，参数为通用/理想设定，不引用厂商数据
+""".lstrip()
 
 STUB_LCEDA_BODY = r'''
 # 这是测试替身（test double），按预设脚本返回固定 JSON，用于验证 BoardProof 自身的判定与清理逻辑；不是真实 lceda-pro 的运行结果，也不代表任何工程已通过验证。
@@ -56,7 +194,12 @@ def emit(obj: dict) -> None:
 
 
 if sub == "doctor":
-    emit({"ok": True, "value": {"connected": False}})
+    doc_file = base / "doctor_envelope.json"
+    if doc_file.exists():
+        sys.stdout.write(doc_file.read_text(encoding="utf-8").strip() + "\n")
+        sys.stdout.flush()
+    else:
+        emit({"ok": True, "value": {"connected": False}})
 elif sub == "open":
     if "--path" in argv:
         idx = argv.index("--path")
@@ -98,7 +241,7 @@ def make_bom_b64(
 
 
 def make_raw(**overrides: Any) -> dict[str, Any]:
-    """构造符合 l1.judge 要求的原始采集数据。"""
+    """构造符合 l1.judge 与 l2.run 要求的原始采集数据。"""
     raw: dict[str, Any] = {
         "version": "4.1.124",
         "schematics": [{"name": "Sch1", "page": "P1", "violations": []}],
@@ -112,6 +255,8 @@ def make_raw(**overrides: Any) -> dict[str, Any]:
             }
         ],
         "bom_b64": make_bom_b64(),
+        "enet": CASE1_ENET_TEXT,
+        "enet_errors": [],
         "errors": [],
     }
     raw.update(overrides)
@@ -124,9 +269,11 @@ def install_stub_lceda(
     *,
     raw: dict[str, Any] | None = None,
     invoke_envelope: dict[str, Any] | None = None,
+    doctor_connected: bool = False,
+    doctor_envelope: dict[str, Any] | None = None,
     mutate_on_open: bool = False,
 ) -> Path:
-    """在 tmp_path 安装假 lceda-pro 脚本并替换 PATH。"""
+    """在 tmp_path 安装假 lceda-pro 脚本，并将 tmp_path 前置到 PATH（保留系统 ngspice）。"""
     if os.name != "posix":
         pytest.skip("用 shebang 脚本充当测试替身")
     stub = tmp_path / "lceda-pro"
@@ -140,40 +287,69 @@ def install_stub_lceda(
         (tmp_path / "invoke_envelope.json").write_text(
             json.dumps(invoke_envelope, ensure_ascii=False), encoding="utf-8"
         )
+    doc_payload = (
+        doctor_envelope
+        if doctor_envelope is not None
+        else {"ok": True, "value": {"connected": doctor_connected}}
+    )
+    (tmp_path / "doctor_envelope.json").write_text(
+        json.dumps(doc_payload, ensure_ascii=False), encoding="utf-8"
+    )
     if mutate_on_open:
         (tmp_path / "mutate_on_open").write_text("1", encoding="utf-8")
-    monkeypatch.setenv("PATH", str(tmp_path))
+    orig_path = os.environ.get("PATH", "")
+    new_path = f"{tmp_path}{os.pathsep}{orig_path}" if orig_path else str(tmp_path)
+    monkeypatch.setenv("PATH", new_path)
     return tmp_path / "calls.log"
 
 
-def make_eprj2(tmp_path: Path, name: str = "demo.eprj2", data: bytes = b"eprj2") -> Path:
+def make_eprj2(
+    tmp_path: Path,
+    name: str = "demo.eprj2",
+    data: bytes = b"eprj2",
+    *,
+    with_spec: bool = True,
+) -> Path:
     proj_dir = tmp_path / "proj"
     proj_dir.mkdir(exist_ok=True)
     proj = proj_dir / name
     proj.write_bytes(data)
+    if with_spec:
+        (proj_dir / "acceptance_spec.yaml").write_text(CASE1_SPEC_YAML, encoding="utf-8")
     return proj
 
 
-def make_eprj3_dir(tmp_path: Path, name: str = "demo.eprj3") -> tuple[Path, Path]:
+def make_eprj3_dir(
+    tmp_path: Path, name: str = "demo.eprj3", *, with_spec: bool = True
+) -> tuple[Path, Path]:
     proj_dir = tmp_path / "proj_eprj3"
     proj_dir.mkdir(exist_ok=True)
     proj = proj_dir / name
     proj.write_bytes(b"eprj3")
+    if with_spec:
+        (proj_dir / "acceptance_spec.yaml").write_text(CASE1_SPEC_YAML, encoding="utf-8")
     return proj_dir, proj
 
 
-def assert_call_sequence(calls_log: Path) -> list[str]:
+def assert_call_sequence(calls_log: Path, *, expect_stop: bool = True) -> list[str]:
     lines = calls_log.read_text(encoding="utf-8").splitlines()
     subcmds = [line.split()[0] for line in lines]
-    assert subcmds == ["doctor", "open", "invoke", "session", "stop"]
-    assert lines[3].startswith("session close ")
-    assert "--destroy" in lines[3]
+    expected = (
+        ["doctor", "doctor", "open", "invoke", "session", "stop"]
+        if expect_stop
+        else ["doctor", "doctor", "open", "invoke", "session"]
+    )
+    assert subcmds == expected
+    assert lines[4].startswith("session close ")
+    assert "--destroy" in lines[4]
+    if not expect_stop:
+        assert "stop" not in subcmds
     return lines
 
 
-def assert_pack_v3_semantics(pack: dict[str, Any]) -> None:
-    """校验证据包 schema_version=3、顶层字段顺序及无 [NOT_RUN]/[HUMAN_ECO] 前缀。"""
-    assert pack["schema_version"] == 3
+def assert_pack_v4_semantics(pack: dict[str, Any]) -> None:
+    """校验证据包 schema_version=4、顶层字段顺序及无 [NOT_RUN]/[HUMAN_ECO] 前缀。"""
+    assert pack["schema_version"] == 4
     keys = list(pack.keys())
     verdict_idx = keys.index("verdict")
     assert keys[verdict_idx : verdict_idx + 6] == [
@@ -225,17 +401,17 @@ def test_verify_l1_pass_is_conditional_with_unimplemented_layers(
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
 
     expected_not_run = [f"{code} {name}" for code, name in UNIMPLEMENTED_LAYERS]
-    assert [code for code, _ in UNIMPLEMENTED_LAYERS] == ["L2", "L3", "L4", "L5", "L6", "L8"]
-    assert len(expected_not_run) == 6
+    assert [code for code, _ in UNIMPLEMENTED_LAYERS] == ["L3", "L4", "L5", "L6", "L8"]
+    assert len(expected_not_run) == 5
     assert decision.verdict is Verdict.CONDITIONAL
     assert decision.reasons == []
     assert decision.human_eco == []
     assert decision.conditionals == []
     assert decision.not_run == expected_not_run
     assert all("L7" not in item for item in decision.not_run)
-    assert "L2 ngspice 仿真" in decision.not_run
+    assert all("L2" not in item for item in decision.not_run)
 
-    assert_pack_v3_semantics(pack)
+    assert_pack_v4_semantics(pack)
     assert pack["verdict"] == "CONDITIONAL"
     assert pack["blocking_reasons"] == []
     assert pack["human_eco"] == []
@@ -243,7 +419,19 @@ def test_verify_l1_pass_is_conditional_with_unimplemented_layers(
     assert pack["not_run"] == expected_not_run
     assert pack["layers"]["L1"]["status"] == "PASS"
     assert pack["layers"]["L1"]["conditionals"] == []
-    assert pack["layers"]["L1"]["cleanup"] == {"session_close": "ok", "stop": "ok"}
+    assert pack["layers"]["L1"]["cleanup"] == {
+        "server_preexisting": False,
+        "session_close": "ok",
+        "stop": "ok",
+    }
+    l2_layer = pack["layers"]["L2"]
+    assert l2_layer["status"] == "PASS"
+    assert l2_layer["required"] is True
+    assert l2_layer["name"] == "ngspice 仿真"
+    assert l2_layer["reasons"] == []
+    assert isinstance(l2_layer["netlist"], str) and "IDEAL_LDO" in l2_layer["netlist"]
+    assert isinstance(l2_layer["models"], list) and len(l2_layer["models"]) == 6
+    assert isinstance(l2_layer["points"], list) and len(l2_layer["points"]) == 3
     for code, _ in UNIMPLEMENTED_LAYERS:
         assert pack["layers"][code]["status"] == "NOT_RUN"
         assert pack["layers"][code]["required"] is True
@@ -254,7 +442,7 @@ def test_verify_l1_pass_is_conditional_with_unimplemented_layers(
     }
     assert pack["project"]["unchanged"] is True
 
-    assert_call_sequence(calls_log)
+    assert_call_sequence(calls_log, expect_stop=True)
 
 
 def test_verify_l1_warn_only_is_conditional(
@@ -285,7 +473,7 @@ def test_verify_l1_warn_only_is_conditional(
     assert decision.not_run == expected_not_run
     assert all("L7" not in item for item in decision.not_run)
 
-    assert_pack_v3_semantics(pack)
+    assert_pack_v4_semantics(pack)
     assert pack["verdict"] == "CONDITIONAL"
     assert pack["blocking_reasons"] == []
     assert pack["human_eco"] == []
@@ -295,10 +483,11 @@ def test_verify_l1_warn_only_is_conditional(
     assert pack["layers"]["L1"]["reasons"] == []
     assert pack["layers"]["L1"]["summary"]["schematic_violations"] == 0
     assert pack["layers"]["L1"]["summary"]["schematic_warnings"] == 1
+    assert pack["layers"]["L2"]["status"] == "PASS"
     assert pack["layers"]["L7"]["required"] is False
     assert pack["project"]["unchanged"] is True
 
-    assert_call_sequence(calls_log)
+    assert_call_sequence(calls_log, expect_stop=True)
 
 
 @pytest.mark.parametrize(
@@ -374,11 +563,11 @@ def test_verify_blocked_scenarios_and_always_cleanup(
     assert decision.human_eco == []
     assert decision.conditionals == []
     assert decision.not_run == expected_not_run
-    assert len(decision.not_run) == 6
+    assert len(decision.not_run) == 5
     assert any("[L1]" in reason for reason in decision.reasons)
     assert any(expected_substr in reason for reason in decision.reasons)
 
-    assert_pack_v3_semantics(pack)
+    assert_pack_v4_semantics(pack)
     assert pack["verdict"] == "BLOCKED"
     assert pack["layers"]["L1"]["status"] == expected_l1_status
     assert pack["layers"]["L1"]["conditionals"] == []
@@ -386,10 +575,86 @@ def test_verify_blocked_scenarios_and_always_cleanup(
     assert pack["human_eco"] == []
     assert pack["conditionals"] == []
     assert pack["not_run"] == expected_not_run
-    assert len(pack["not_run"]) == 6
+    assert len(pack["not_run"]) == 5
     assert pack["project"]["unchanged"] is True
 
-    assert_call_sequence(calls_log)
+    assert_call_sequence(calls_log, expect_stop=True)
+
+
+def test_verify_missing_spec_is_blocked_with_l2_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    calls_log = install_stub_lceda(tmp_path, monkeypatch, raw=make_raw())
+    proj = make_eprj2(tmp_path, with_spec=False)
+
+    decision, pack_path = run_verify(proj, tmp_path / "out")
+    pack = json.loads(pack_path.read_text(encoding="utf-8"))
+
+    assert decision.verdict is Verdict.BLOCKED
+    assert any("[L2]" in r for r in decision.reasons)
+    assert_pack_v4_semantics(pack)
+    assert pack["layers"]["L1"]["status"] == "PASS"
+    assert pack["layers"]["L2"]["status"] == "ERROR"
+    assert any("[L2]" in r for r in pack["blocking_reasons"])
+    assert_call_sequence(calls_log, expect_stop=True)
+
+
+def test_verify_enet_errors_is_blocked_without_breaking_l1(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    raw = make_raw(enet=None, enet_errors=["导出网表失败：原理图未打开"])
+    calls_log = install_stub_lceda(tmp_path, monkeypatch, raw=raw)
+    proj = make_eprj2(tmp_path)
+
+    decision, pack_path = run_verify(proj, tmp_path / "out")
+    pack = json.loads(pack_path.read_text(encoding="utf-8"))
+
+    assert decision.verdict is Verdict.BLOCKED
+    assert_pack_v4_semantics(pack)
+    assert pack["layers"]["L1"]["status"] == "PASS"
+    assert pack["layers"]["L2"]["status"] == "ERROR"
+    assert any("[L2]" in r and "导出网表失败" in r for r in pack["blocking_reasons"])
+    assert_call_sequence(calls_log, expect_stop=True)
+
+
+def test_verify_skips_stop_when_lceda_server_preexisting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    calls_log = install_stub_lceda(
+        tmp_path, monkeypatch, raw=make_raw(), doctor_connected=True
+    )
+    proj = make_eprj2(tmp_path)
+
+    decision, pack_path = run_verify(proj, tmp_path / "out")
+    pack = json.loads(pack_path.read_text(encoding="utf-8"))
+
+    assert decision.verdict is Verdict.CONDITIONAL
+    assert_pack_v4_semantics(pack)
+    cleanup = pack["layers"]["L1"]["cleanup"]
+    assert cleanup["server_preexisting"] is True
+    assert cleanup["session_close"] == "ok"
+    assert cleanup["stop"].startswith("跳过")
+    assert_call_sequence(calls_log, expect_stop=False)
+
+
+def test_verify_stops_lceda_when_server_started_by_verify(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    calls_log = install_stub_lceda(
+        tmp_path, monkeypatch, raw=make_raw(), doctor_connected=False
+    )
+    proj = make_eprj2(tmp_path)
+
+    decision, pack_path = run_verify(proj, tmp_path / "out")
+    pack = json.loads(pack_path.read_text(encoding="utf-8"))
+
+    assert decision.verdict is Verdict.CONDITIONAL
+    assert_pack_v4_semantics(pack)
+    cleanup = pack["layers"]["L1"]["cleanup"]
+    assert cleanup["server_preexisting"] is False
+    assert cleanup["session_close"] == "ok"
+    assert cleanup["stop"] == "ok"
+    assert_call_sequence(calls_log, expect_stop=True)
 
 
 def test_verify_without_lceda_in_path_is_env_not_ready(
@@ -402,6 +667,7 @@ def test_verify_without_lceda_in_path_is_env_not_ready(
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
     expected_not_run = [
         L1_LAYER_LABEL,
+        L2_LAYER_LABEL,
         *(f"{code} {name}" for code, name in UNIMPLEMENTED_LAYERS),
     ]
 
@@ -411,17 +677,20 @@ def test_verify_without_lceda_in_path_is_env_not_ready(
     assert decision.conditionals == []
     assert decision.not_run == expected_not_run
     assert decision.not_run[0] == "L1 官方 ERC/DRC"
+    assert decision.not_run[1] == "L2 ngspice 仿真"
     assert len(decision.not_run) == 7
 
-    assert_pack_v3_semantics(pack)
+    assert_pack_v4_semantics(pack)
     assert pack["verdict"] == "ENV_NOT_READY"
     assert pack["blocking_reasons"] == decision.reasons
     assert pack["human_eco"] == []
     assert pack["conditionals"] == []
     assert pack["not_run"] == expected_not_run
     assert pack["not_run"][0] == "L1 官方 ERC/DRC"
+    assert pack["not_run"][1] == "L2 ngspice 仿真"
     assert len(pack["not_run"]) == 7
     assert pack["layers"]["L1"]["status"] == "NOT_RUN"
+    assert pack["layers"]["L2"]["status"] == "NOT_RUN"
     assert pack["project"]["unchanged"] is True
     assert not (tmp_path / "calls.log").exists()
 
@@ -469,7 +738,7 @@ def test_verify_protects_original_project_from_mutation(
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
 
     assert decision.verdict is Verdict.CONDITIONAL
-    assert_pack_v3_semantics(pack)
+    assert_pack_v4_semantics(pack)
     assert (tmp_path / "opened_path.txt").read_text(encoding="utf-8") != str(proj.resolve())
     assert int((tmp_path / "mutated_size.txt").read_text(encoding="utf-8")) > len(orig_bytes)
     assert proj.read_bytes() == orig_bytes
@@ -478,7 +747,7 @@ def test_verify_protects_original_project_from_mutation(
     assert pack["project"]["sha256_after"] == orig_hash
     assert pack["project"]["unchanged"] is True
 
-    assert_call_sequence(calls_log)
+    assert_call_sequence(calls_log, expect_stop=True)
 
 
 def test_cli_verify_conditional_exits_with_code_1(
@@ -499,13 +768,44 @@ def test_cli_verify_conditional_exits_with_code_1(
     assert pack_path == pack_files[0].resolve()
 
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
-    assert_pack_v3_semantics(pack)
+    assert_pack_v4_semantics(pack)
     assert verdict == "CONDITIONAL"
+    assert pack["layers"]["L2"]["status"] == "PASS"
     assert list(sections.keys()) == ["未执行（必需）："]
     assert "阻断原因：" not in sections
     assert "人工 ECO：" not in sections
     assert "灰区项：" not in sections
     assert sections["未执行（必需）："] == pack["not_run"]
+
+
+def test_cli_verify_explicit_spec_option(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    install_stub_lceda(tmp_path, monkeypatch, raw=make_raw())
+    proj = make_eprj2(tmp_path, with_spec=False)
+    external_spec = tmp_path / "custom_spec.yaml"
+    external_spec.write_text(CASE1_SPEC_YAML, encoding="utf-8")
+    out_dir = tmp_path / "cli_out_spec"
+
+    with pytest.raises(SystemExit) as exc:
+        main(
+            [
+                "verify",
+                str(proj),
+                "--out",
+                str(out_dir),
+                "--spec",
+                str(external_spec),
+            ]
+        )
+
+    assert exc.value.code == 1
+    verdict, _, pack_path = parse_cli_verify_output(capsys.readouterr().out)
+    pack = json.loads(pack_path.read_text(encoding="utf-8"))
+    assert_pack_v4_semantics(pack)
+    assert verdict == "CONDITIONAL"
+    assert pack["layers"]["L2"]["status"] == "PASS"
+    assert pack["layers"]["L2"]["spec_path"] == str(external_spec.resolve())
 
 
 @pytest.mark.parametrize(
@@ -569,7 +869,7 @@ def test_cli_verify_output_matches_evidence_pack_sections(
     assert pack_path == pack_files[0].resolve()
 
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
-    assert_pack_v3_semantics(pack)
+    assert_pack_v4_semantics(pack)
     assert verdict == pack["verdict"] == expected_verdict
     assert list(sections.keys()) == expected_titles
     for title, pack_key in CLI_SECTIONS:
@@ -653,7 +953,7 @@ def test_cli_verify_human_eco_output_and_evidence_pack_order(
     assert pack_path == pack_files[0].resolve()
 
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
-    assert_pack_v3_semantics(pack)
+    assert_pack_v4_semantics(pack)
     assert verdict == pack["verdict"] == expected_verdict
     assert pack["blocking_reasons"] == reasons
     assert pack["human_eco"] == human_eco

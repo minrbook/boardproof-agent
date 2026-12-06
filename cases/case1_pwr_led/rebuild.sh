@@ -460,4 +460,4 @@ fi
 
 echo "重建工程路径：$OUT_DIR/$PROJECT_NAME"
 echo "下一步命令："
-echo "  boardproof verify \"$OUT_DIR/$PROJECT_NAME\" --out \"$OUT_DIR/evidence\""
+echo "  boardproof verify \"$OUT_DIR/$PROJECT_NAME\" --out \"$OUT_DIR/evidence\" --spec \"$SCRIPT_DIR/acceptance_spec.yaml\""

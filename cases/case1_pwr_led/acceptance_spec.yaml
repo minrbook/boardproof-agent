@@ -1,0 +1,44 @@
+# 案例 1（5V 转 3.3V LDO + LED 指示灯）验收规格与 L2 ngspice 仿真配置
+schema_version: 1
+l2:
+  supply:
+    net: 5V
+    ground_net: GND
+    vin_points_v: [4.75, 5.0, 5.25]   # 用户设定工况（Vin 4.75–5.25V 两端与中点）
+  tran:
+    step_s: 1.0e-6                    # 用户设定
+    stop_s: 1.0e-3                    # 用户设定
+    note: 瞬态从 .op 工作点起跑，不含上电过程
+  ngspice_timeout_s: 60               # 执行者推荐值（单次 ngspice 运行超时，超时判层错误）
+  assertions:
+    - id: V_3V3
+      net: 3V3
+      nominal_v: 3.3
+      tolerance_pct: 5                # 用户设定 ±5%
+      source: 用户设定
+  models:
+    J1:
+      kind: port
+      note: 输入连接器，仿真中由 supply 理想直流电压源代替
+    U1:
+      kind: ideal_ldo
+      pins: {in: "3", out: ["2", "4"], gnd: "1"}
+      vset_v: 3.3                     # 器件名义输出电压（型号 AMS1117-3.3）
+      vdropout_v: 1.3
+      ideal: true
+      note: 理想行为级 LDO（自写），输出 = min(Vset, Vin − Vdropout)，不含限流、静态电流与动态响应；理想模型参数
+      source:
+        url: https://datasheet.lcsc.com/datasheet/pdf/ddbbc37dcbbbc36d3e2c52e5e7c691bd.pdf?productCode=C2891839
+        document: YONGYUTAI（永裕泰）《AMS1117 Series》数据手册（立创商城 C2891839 托管 PDF，本板实际器件）
+        location: 第 3 页「電氣特性」表，「壓差 Vdrop」行，IOUT=1A 工况，最大值列
+        value: 1.30V
+        note: 取最大值（保守）；本板负载约 1.3mA，远小于 1A
+        cross_check: Advanced Monolithic Systems 原厂 AMS1117（立创 C6186 托管 PDF）第 3 页 Dropout Voltage 行 Max 1.3V，工况为 IOUT=0.8A（Note 4），数值相同但工况不同；非本板器件，仅作对照
+    D1:
+      kind: diode_vf
+      pins: {anode: "1", cathode: "2"}
+      vf_v: 2.0                       # 用户设定值
+      at_current_a: 1.3e-3            # 取 (3.3V − 2.0V) / 1kΩ，使工作点处 Vf≈2.0V
+      n: 2                            # 通用参数：N=1 时 IS 过小被 ngspice 截断（实测 Vf 仅 1.50V）
+      generic: true
+      note: 通用二极管模型，参数为通用/理想设定，不引用厂商数据

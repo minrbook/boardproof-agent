@@ -1,4 +1,4 @@
-"""lceda-pro CLI 适配层：负责子进程调用、JSON 信封解析、采集与强制清理。"""
+"""lceda-pro CLI 适配层：负责子进程调用、JSON 信封解析、采集与清理（仅停自己拉起的服务）。"""
 
 from collections.abc import Sequence
 import json
@@ -19,8 +19,8 @@ class LcedaError(RuntimeError):
 
 
 # 在 lceda-pro invoke 的 async 函数体中执行：
-# 一次调用完成版本读取、工程树轮询、全部原理图页 ERC/DRC、BOM 导出与全部 PCB DRC。
-# 每一步独立 try/catch，失败统一记入 result.errors，确保失败闭合且不中断其余采集。
+# 一次调用完成版本读取、工程树轮询、全部原理图页 ERC/DRC、BOM 导出、.enet 网表导出与全部 PCB DRC。
+# L1 相关步骤失败记入 result.errors；网表导出失败单独记入 result.enet_errors，不影响 L1 判定。
 COLLECT_JS = """
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -41,6 +41,8 @@ const result = {
   schematics: [],
   pcbs: [],
   bom_b64: null,
+  enet: null,
+  enet_errors: [],
   errors: [],
 };
 
@@ -132,6 +134,18 @@ try {
   }
 } catch (e) {
   result.errors.push(`导出 BOM 失败：${String(e)}`);
+}
+
+// 4.5 导出原理图 JLCEDA 网表（.enet JSON 文本，供 L2 仿真；失败不写入 result.errors）
+try {
+  const netlistFile = await eda.sch_ManufactureData.getNetlistFile('netlist', 'JLCEDA');
+  if (netlistFile) {
+    result.enet = await netlistFile.text();
+  } else {
+    result.enet_errors.push('导出网表失败：getNetlistFile 返回空对象');
+  }
+} catch (e) {
+  result.enet_errors.push(`导出网表失败：${String(e)}`);
 }
 
 // 5. 逐板检查 PCB DRC
@@ -255,15 +269,32 @@ def run_json(args: Sequence[str], timeout: float = 120.0) -> dict[str, Any]:
 
 
 def collect(project_root_path: Path) -> dict[str, Any]:
-    """打开工程、执行一次 L1 采集脚本，并在 finally 中强制关闭会话与停止进程。"""
+    """打开工程、执行一次采集脚本，并在 finally 中关闭本次会话；仅当服务由本次采集拉起时才停止服务。"""
     raw: dict[str, Any] = {
         "version": None,
         "schematics": [],
         "pcbs": [],
         "bom_b64": None,
+        "enet": None,
+        "enet_errors": [],
         "errors": [],
     }
-    cleanup: dict[str, str] = {
+
+    # 在 open 前检查服务是否已在运行；探测失败或缺少有效 value 时保守视为已运行，避免误停外部服务。
+    server_preexisting = True
+    try:
+        doctor_resp = run_json(["doctor"], timeout=CLEANUP_TIMEOUT_S)
+        doctor_val = doctor_resp.get("value")
+        if doctor_resp.get("ok") is True and isinstance(doctor_val, dict):
+            if doctor_val.get("connected") is False:
+                server_preexisting = False
+            elif doctor_val.get("connected") is True:
+                server_preexisting = True
+    except LcedaError:
+        server_preexisting = True
+
+    cleanup: dict[str, Any] = {
+        "server_preexisting": server_preexisting,
         "session_close": "未执行（未建立会话）",
         "stop": "未执行",
     }
@@ -339,13 +370,18 @@ def collect(project_root_path: Path) -> dict[str, Any]:
                     )
             except LcedaError as exc:
                 cleanup["session_close"] = f"关闭会话失败：{exc}"
-        try:
-            stop_resp = run_json(["stop"], timeout=CLEANUP_TIMEOUT_S)
-            if stop_resp.get("ok") is True:
-                cleanup["stop"] = "ok"
-            else:
-                cleanup["stop"] = f"停止 lceda-pro 失败：{_format_envelope_error(stop_resp)}"
-        except LcedaError as exc:
-            cleanup["stop"] = f"停止 lceda-pro 失败：{exc}"
+        if server_preexisting:
+            cleanup["stop"] = "跳过：服务在采集前已在运行"
+        else:
+            try:
+                stop_resp = run_json(["stop"], timeout=CLEANUP_TIMEOUT_S)
+                if stop_resp.get("ok") is True:
+                    cleanup["stop"] = "ok"
+                else:
+                    cleanup["stop"] = (
+                        f"停止 lceda-pro 失败：{_format_envelope_error(stop_resp)}"
+                    )
+            except LcedaError as exc:
+                cleanup["stop"] = f"停止 lceda-pro 失败：{exc}"
 
     return {"raw": raw, "cleanup": cleanup}
