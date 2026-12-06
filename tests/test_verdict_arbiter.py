@@ -1,3 +1,4 @@
+import dataclasses
 from itertools import product
 
 import pytest
@@ -27,6 +28,7 @@ def test_verified_when_nothing_triggers():
     decision = arbitrate(Evidence(min_kill_rate=1.0, kill_rate=1.0, l1_passed=True))
     assert decision.verdict is Verdict.VERIFIED
     assert decision.reasons == []
+    assert decision.human_eco == []
     assert decision.conditionals == []
     assert decision.not_run == []
 
@@ -35,6 +37,7 @@ def test_verified_when_self_test_not_required_and_not_run_empty():
     decision = arbitrate(Evidence(l1_passed=True, not_run=[]))
     assert decision.verdict is Verdict.VERIFIED
     assert decision.reasons == []
+    assert decision.human_eco == []
     assert decision.conditionals == []
     assert decision.not_run == []
 
@@ -52,6 +55,7 @@ def test_env_not_ready_lists_only_env_errors():
     decision = arbitrate(Evidence(env_errors=["a", "b"], blockers=["x"]))
     assert decision.verdict is Verdict.ENV_NOT_READY
     assert decision.reasons == ["a", "b"]
+    assert decision.human_eco == []
     assert decision.conditionals == []
     assert decision.not_run == []
 
@@ -77,7 +81,7 @@ def test_unverified_checker_keeps_blockers_visible():
     assert "UNVERIFIED_CHECKER" in decision.reasons[-1]
 
 
-def test_blocked_wins_over_eco_and_merges_eco_with_source():
+def test_blocked_wins_over_eco_and_keeps_eco_in_human_eco():
     decision = arbitrate(
         Evidence(
             blockers=["爬电距离不足"],
@@ -86,11 +90,13 @@ def test_blocked_wins_over_eco_and_merges_eco_with_source():
         )
     )
     assert decision.verdict is Verdict.BLOCKED
-    assert decision.reasons == [
-        "爬电距离不足",
-        "[HUMAN_ECO] 重布 N1",
-        "[HUMAN_ECO] 移动板框",
-    ]
+    assert decision.reasons == ["爬电距离不足"]
+    assert decision.human_eco == ["重布 N1", "移动板框"]
+    for item in decision.human_eco:
+        assert all(item not in reason for reason in decision.reasons)
+    assert all(
+        "[HUMAN_ECO]" not in text for text in [*decision.reasons, *decision.human_eco]
+    )
 
 
 def test_eco_alone_holds_for_human():
@@ -98,9 +104,11 @@ def test_eco_alone_holds_for_human():
         Evidence(eco_items=["移动板框"], conditionals=["仿真 HOLD"], l1_passed=True)
     )
     assert decision.verdict is Verdict.HOLD_FOR_HUMAN_ECO
-    assert decision.reasons == ["移动板框"]
+    assert decision.reasons == []
+    assert decision.human_eco == ["移动板框"]
     assert decision.conditionals == ["仿真 HOLD"]
     assert decision.not_run == []
+    assert all("[HUMAN_ECO]" not in item for item in decision.human_eco)
 
 
 def test_conditional_reports_conditionals():
@@ -109,6 +117,7 @@ def test_conditional_reports_conditionals():
     )
     assert decision.verdict is Verdict.CONDITIONAL
     assert decision.reasons == []
+    assert decision.human_eco == []
     assert decision.conditionals == ["仿真 HOLD", "模型分歧"]
     assert decision.not_run == []
 
@@ -120,6 +129,7 @@ def test_llm_opinion_cannot_override_red_card():
     )
     assert decision.verdict is Verdict.BLOCKED
     assert decision.reasons == ["ERC 报错 1"]
+    assert decision.human_eco == []
     assert decision.conditionals == ["模型一致好评/分歧"]
     assert decision.not_run == []
 
@@ -129,12 +139,14 @@ def test_missing_l1_pass_is_blocked():
     decision = arbitrate(Evidence())
     assert decision.verdict is Verdict.BLOCKED
     assert any(r.startswith("[L1]") for r in decision.reasons)
+    assert decision.human_eco == []
 
 
 def test_l1_not_pass_blocks_even_with_conditionals():
     decision = arbitrate(Evidence(l1_passed=False, conditionals=["STOCK_UNVERIFIED"]))
     assert decision.verdict is Verdict.BLOCKED
     assert any(r.startswith("[L1]") for r in decision.reasons)
+    assert decision.human_eco == []
     assert decision.conditionals == ["STOCK_UNVERIFIED"]
 
 
@@ -144,6 +156,7 @@ def test_layer_error_is_a_blocker():
     )
     assert decision.verdict is Verdict.BLOCKED
     assert decision.reasons == ["[LAYER_ERROR] L2 ngspice 崩溃"]
+    assert decision.human_eco == []
     assert decision.conditionals == ["仿真 HOLD"]
 
 
@@ -172,8 +185,10 @@ def test_input_lists_are_not_mutated():
     )
     assert blockers == ["b"] and eco == ["e"] and errors == ["L3 崩溃"]
     assert conditionals == ["c"] and not_run == ["L2 ngspice 仿真"]
+    eco.append("mutated")
     conditionals.append("mutated")
     not_run.append("mutated")
+    assert decision.human_eco == ["e"]
     assert decision.conditionals == ["c"]
     assert decision.not_run == ["L2 ngspice 仿真"]
 
@@ -189,6 +204,7 @@ def test_not_run_alone_is_conditional():
     )
     assert decision.verdict is Verdict.CONDITIONAL
     assert decision.reasons == []
+    assert decision.human_eco == []
     assert decision.conditionals == []
     assert decision.not_run == ["L2 ngspice 仿真", "L5 I²R 估算"]
 
@@ -207,6 +223,7 @@ def test_not_run_and_conditionals_without_blockers_is_conditional():
     )
     assert decision.verdict is Verdict.CONDITIONAL
     assert decision.reasons == []
+    assert decision.human_eco == []
     assert decision.conditionals == ["仿真 HOLD", "模型分歧"]
     assert decision.not_run == ["L2 ngspice 仿真", "L5 I²R 估算"]
     assert conditionals == ["仿真 HOLD", "模型分歧"]
@@ -223,6 +240,7 @@ def test_not_run_with_blockers_is_blocked_without_not_run_reasons():
     )
     assert decision.verdict is Verdict.BLOCKED
     assert decision.reasons == ["ERC 报错 2"]
+    assert decision.human_eco == []
     assert decision.not_run == ["L2 ngspice 仿真"]
     assert all("[NOT_RUN]" not in r for r in decision.reasons)
     assert all("[NOT_RUN]" not in r for r in decision.not_run)
@@ -239,6 +257,7 @@ def test_not_run_empty_and_all_passed_is_verified():
     )
     assert decision.verdict is Verdict.VERIFIED
     assert decision.reasons == []
+    assert decision.human_eco == []
     assert decision.conditionals == []
     assert decision.not_run == []
 
@@ -252,7 +271,8 @@ def test_not_run_with_eco_holds_for_human():
         )
     )
     assert decision.verdict is Verdict.HOLD_FOR_HUMAN_ECO
-    assert decision.reasons == ["移动板框 J1"]
+    assert decision.reasons == []
+    assert decision.human_eco == ["移动板框 J1"]
     assert decision.not_run == ["L2 ngspice 仿真"]
 
 
@@ -268,6 +288,7 @@ def test_not_run_with_missing_kill_rate_is_unverified_checker():
     assert decision.verdict is Verdict.UNVERIFIED_CHECKER
     assert len(decision.reasons) == 1
     assert "UNVERIFIED_CHECKER" in decision.reasons[0]
+    assert decision.human_eco == []
     assert decision.not_run == ["L2 ngspice 仿真"]
     assert all("[NOT_RUN]" not in r for r in decision.reasons)
     assert all("[NOT_RUN]" not in r for r in decision.not_run)
@@ -277,8 +298,16 @@ def test_decision_two_arg_construction_defaults_empty_lists():
     decision = Decision(Verdict.ENV_NOT_READY, ["x"])
     assert decision.verdict is Verdict.ENV_NOT_READY
     assert decision.reasons == ["x"]
+    assert decision.human_eco == []
     assert decision.conditionals == []
     assert decision.not_run == []
+    assert [f.name for f in dataclasses.fields(Decision)] == [
+        "verdict",
+        "reasons",
+        "human_eco",
+        "conditionals",
+        "not_run",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -332,14 +361,111 @@ def test_higher_verdicts_preserve_conditionals_and_not_run_outside_reasons(
 ):
     decision = arbitrate(evidence)
     assert decision.verdict is expected_verdict
-    assert decision.reasons
+    if expected_verdict is Verdict.HOLD_FOR_HUMAN_ECO:
+        assert decision.reasons == []
+        assert decision.human_eco == ["移动板框 J1"]
+    else:
+        assert decision.reasons
+        assert decision.human_eco == []
     assert decision.conditionals == ["仿真 HOLD", "模型分歧"]
     assert decision.not_run == ["L2 ngspice 仿真", "L5 I²R 估算"]
-    for item in [*decision.conditionals, *decision.not_run]:
+    for item in [*decision.human_eco, *decision.conditionals, *decision.not_run]:
         assert all(item not in reason for reason in decision.reasons)
     assert all(
-        "[NOT_RUN]" not in text
-        for text in [*decision.reasons, *decision.conditionals, *decision.not_run]
+        "[NOT_RUN]" not in text and "[HUMAN_ECO]" not in text
+        for text in [
+            *decision.reasons,
+            *decision.human_eco,
+            *decision.conditionals,
+            *decision.not_run,
+        ]
+    )
+
+
+@pytest.mark.parametrize(
+    ("evidence", "expected_verdict", "expected_eco"),
+    [
+        pytest.param(
+            Evidence(
+                env_errors=["doctor 失败"],
+                eco_items=["移动板框 J1", "重布 N1"],
+            ),
+            Verdict.ENV_NOT_READY,
+            ["移动板框 J1", "重布 N1"],
+            id="env_not_ready_preserves_eco",
+        ),
+        pytest.param(
+            Evidence(
+                min_kill_rate=1.0,
+                kill_rate=0.5,
+                blockers=["ERC 报错 1"],
+                eco_items=["移动板框 J1", "重布 N1"],
+                l1_passed=True,
+            ),
+            Verdict.UNVERIFIED_CHECKER,
+            ["移动板框 J1", "重布 N1"],
+            id="unverified_checker_preserves_eco",
+        ),
+        pytest.param(
+            Evidence(
+                blockers=["ERC 报错 1"],
+                eco_items=["移动板框 J1", "重布 N1"],
+                l1_passed=True,
+            ),
+            Verdict.BLOCKED,
+            ["移动板框 J1", "重布 N1"],
+            id="blocked_preserves_eco",
+        ),
+        pytest.param(
+            Evidence(
+                eco_items=["移动板框 J1", "重布 N1"],
+                l1_passed=True,
+            ),
+            Verdict.HOLD_FOR_HUMAN_ECO,
+            ["移动板框 J1", "重布 N1"],
+            id="hold_preserves_eco",
+        ),
+        pytest.param(
+            Evidence(
+                conditionals=["仿真 HOLD"],
+                eco_items=[],
+                l1_passed=True,
+            ),
+            Verdict.CONDITIONAL,
+            [],
+            id="conditional_empty_eco",
+        ),
+        pytest.param(
+            Evidence(
+                eco_items=[],
+                l1_passed=True,
+            ),
+            Verdict.VERIFIED,
+            [],
+            id="verified_empty_eco",
+        ),
+    ],
+)
+def test_human_eco_preserved_verbatim_across_all_verdicts(
+    evidence: Evidence,
+    expected_verdict: Verdict,
+    expected_eco: list[str],
+):
+    decision = arbitrate(evidence)
+    assert decision.verdict is expected_verdict
+    assert decision.human_eco == expected_eco
+    if expected_verdict in (
+        Verdict.HOLD_FOR_HUMAN_ECO,
+        Verdict.CONDITIONAL,
+        Verdict.VERIFIED,
+    ):
+        assert decision.reasons == []
+    else:
+        assert decision.reasons
+    for item in decision.human_eco:
+        assert all(item not in reason for reason in decision.reasons)
+    assert all(
+        "[HUMAN_ECO]" not in text for text in [*decision.reasons, *decision.human_eco]
     )
 
 
@@ -363,6 +489,7 @@ def test_conditional_always_has_empty_reasons(
     )
     assert decision.verdict is Verdict.CONDITIONAL
     assert decision.reasons == []
+    assert decision.human_eco == []
     assert decision.conditionals == conditionals
     assert decision.not_run == not_run
     assert all(

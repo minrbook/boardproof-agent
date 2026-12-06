@@ -5,9 +5,11 @@
 也不得把模型意见升为 BLOCKED。
 
 规则 A（必需层未执行）：``not_run`` 非空时结论最高为 CONDITIONAL，未执行层
-列入 ``Decision.not_run``；``reasons`` 只含确定性阻断原因（CONDITIONAL 与
-VERIFIED 时为空）。若存在更高优先级的红牌或人工 ECO，则保持原结论与原阻断
-原因不变，同时原样保留 ``conditionals`` 与 ``not_run``。
+列入 ``Decision.not_run``；``reasons`` 只含确定性阻断原因（HOLD_FOR_HUMAN_ECO、
+CONDITIONAL 与 VERIFIED 时为空），人工 ECO 事项在所有结论下原样写入
+``Decision.human_eco``（不并入 ``reasons``）。若存在更高优先级的红牌或人工
+ECO，则保持原结论与原阻断原因不变，同时原样保留 ``human_eco``、``conditionals``
+与 ``not_run``。
 
 TODO(待定)：``--skip-llm`` 的结论上限、未给 ``--models`` 时 L7 的行为尚未拍板，
 本模块不处理。
@@ -46,6 +48,7 @@ class Evidence:
 class Decision:
     verdict: Verdict
     reasons: list[str]
+    human_eco: list[str] = field(default_factory=list)
     conditionals: list[str] = field(default_factory=list)
     not_run: list[str] = field(default_factory=list)
 
@@ -61,6 +64,7 @@ def _blockers(evidence: Evidence) -> list[str]:
 def arbitrate(evidence: Evidence) -> Decision:
     """按 ENV_NOT_READY > UNVERIFIED_CHECKER > BLOCKED > HOLD_FOR_HUMAN_ECO
     > CONDITIONAL > VERIFIED 裁定。"""
+    human_eco = list(evidence.eco_items)
     conditionals = list(evidence.conditionals)
     not_run = list(evidence.not_run)
 
@@ -68,6 +72,7 @@ def arbitrate(evidence: Evidence) -> Decision:
         return Decision(
             Verdict.ENV_NOT_READY,
             list(evidence.env_errors),
+            human_eco=human_eco,
             conditionals=conditionals,
             not_run=not_run,
         )
@@ -84,25 +89,27 @@ def arbitrate(evidence: Evidence) -> Decision:
         return Decision(
             Verdict.UNVERIFIED_CHECKER,
             [*blockers, summary],
+            human_eco=human_eco,
             conditionals=conditionals,
             not_run=not_run,
         )
 
     if blockers:
-        # 2026-12-06 用户定稿：BLOCKED 优先于 HOLD_FOR_HUMAN_ECO，
-        # ECO 事项并入阻断原因并标注来源。
-        eco = [f"[HUMAN_ECO] {item}" for item in evidence.eco_items]
+        # 2026-12-06 用户定稿：BLOCKED 优先于 HOLD_FOR_HUMAN_ECO；
+        # 阻断原因只含确定性硬伤，人工 ECO 事项单独写入 human_eco。
         return Decision(
             Verdict.BLOCKED,
-            [*blockers, *eco],
+            blockers,
+            human_eco=human_eco,
             conditionals=conditionals,
             not_run=not_run,
         )
 
-    if evidence.eco_items:
+    if human_eco:
         return Decision(
             Verdict.HOLD_FOR_HUMAN_ECO,
-            list(evidence.eco_items),
+            [],
+            human_eco=human_eco,
             conditionals=conditionals,
             not_run=not_run,
         )
@@ -111,6 +118,7 @@ def arbitrate(evidence: Evidence) -> Decision:
         return Decision(
             Verdict.CONDITIONAL,
             [],
+            human_eco=human_eco,
             conditionals=conditionals,
             not_run=not_run,
         )
@@ -118,6 +126,7 @@ def arbitrate(evidence: Evidence) -> Decision:
     return Decision(
         Verdict.VERIFIED,
         [],
+        human_eco=human_eco,
         conditionals=conditionals,
         not_run=not_run,
     )

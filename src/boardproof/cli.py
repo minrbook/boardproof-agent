@@ -28,6 +28,7 @@ def main(argv: list[str] | None = None) -> None:
         print(decision.verdict.value)
         for title, items in (
             ("阻断原因：", decision.reasons),
+            ("人工 ECO：", decision.human_eco),
             ("灰区项：", decision.conditionals),
             ("未执行（必需）：", decision.not_run),
         ):

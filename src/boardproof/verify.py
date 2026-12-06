@@ -131,7 +131,7 @@ def _write_evidence_pack(
     pack_path = (pack_dir / "trust_evidence_pack.json").resolve()
 
     pack: dict[str, Any] = {
-        "schema_version": 2,
+        "schema_version": 3,
         "generated_at": now.isoformat(timespec="seconds"),
         "project": {
             "path": str(project_path),
@@ -149,6 +149,7 @@ def _write_evidence_pack(
         },
         "verdict": decision.verdict.value,
         "blocking_reasons": list(decision.reasons),
+        "human_eco": list(decision.human_eco),
         "conditionals": list(decision.conditionals),
         "not_run": list(decision.not_run),
         "note": EVIDENCE_NOTE,
