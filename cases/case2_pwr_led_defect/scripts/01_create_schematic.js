@@ -622,25 +622,46 @@ function classifyLedPinName(rawName) {
 }
 
 function parseNetlistSummary(fileName, fileSize, netlistText) {
+  const text = typeof netlistText === 'string' ? netlistText : String(netlistText ?? '');
   const summary = {
     fileName: fileName || null,
-    size: typeof fileSize === 'number' ? fileSize : netlistText.length,
+    size: typeof fileSize === 'number' ? fileSize : text.length,
     parsed: false,
   };
+
   let parsedJson = null;
   try {
-    parsedJson = JSON.parse(netlistText);
+    parsedJson = JSON.parse(text);
   } catch (e) {
-    summary.parseError = errToObj(e).message;
-    summary.preview = netlistText.slice(0, 2000);
+    summary.parseError = `Invalid JSON: ${errToObj(e).message}`;
+    summary.preview = text.slice(0, 2000);
     return summary;
   }
 
-  if (parsedJson && typeof parsedJson === 'object' && !Array.isArray(parsedJson)) {
-    summary.topKeys = Object.keys(parsedJson).slice(0, 30);
+  if (!parsedJson || typeof parsedJson !== 'object' || Array.isArray(parsedJson)) {
+    summary.parseError = 'Unsupported .enet format: top-level JSON must be an object';
+    summary.preview = text.slice(0, 2000);
+    return summary;
+  }
+
+  summary.topKeys = Object.keys(parsedJson).slice(0, 30);
+
+  const components = parsedJson.components;
+  if (!components || typeof components !== 'object' || Array.isArray(components)) {
+    summary.parseError = 'Unsupported .enet format: missing object field "components"';
+    summary.preview = text.slice(0, 2000);
+    return summary;
+  }
+
+  const compEntries = Object.entries(components);
+  if (compEntries.length === 0) {
+    summary.parseError = 'Unsupported .enet format: "components" is empty';
+    summary.preview = text.slice(0, 2000);
+    return summary;
   }
 
   const netMap = {};
+  const parseErrors = [];
   const addNetPin = (netName, pinRef) => {
     const cleanNet = String(netName || '').trim();
     if (!cleanNet) return;
@@ -648,97 +669,225 @@ function parseNetlistSummary(fileName, fileSize, netlistText) {
     if (!netMap[cleanNet].includes(pinRef)) netMap[cleanNet].push(pinRef);
   };
 
-  // Format A: explicit nets array or object
-  if (parsedJson && parsedJson.nets) {
-    if (Array.isArray(parsedJson.nets)) {
-      for (const item of parsedJson.nets) {
-        if (!item || typeof item !== 'object') continue;
-        const netName = item.name || item.net || item.netName;
-        const pins = item.pins || item.nodes || item.pads || [];
-        if (netName && Array.isArray(pins)) {
-          for (const p of pins) {
-            if (typeof p === 'string') {
-              addNetPin(netName, p);
-            } else if (p && typeof p === 'object') {
-              const des = p.designator || p.component || p.ref || '?';
-              const num = p.pin || p.pinNumber || p.number || p.pad || '?';
-              addNetPin(netName, `${des}.${num}`);
-            }
-          }
-        }
-      }
-    } else if (typeof parsedJson.nets === 'object') {
-      for (const [netName, pins] of Object.entries(parsedJson.nets)) {
-        if (Array.isArray(pins)) {
-          for (const p of pins) {
-            if (typeof p === 'string') {
-              addNetPin(netName, p);
-            } else if (p && typeof p === 'object') {
-              const des = p.designator || p.component || p.ref || '?';
-              const num = p.pin || p.pinNumber || p.number || p.pad || '?';
-              addNetPin(netName, `${des}.${num}`);
-            }
-          }
-        }
-      }
+  for (const [compKey, comp] of compEntries) {
+    if (!comp || typeof comp !== 'object' || Array.isArray(comp)) {
+      parseErrors.push(`Component "${compKey}" is not an object`);
+      continue;
     }
-  }
-
-  // Format B/C: components map (JLCEDA Pro standard .enet JSON) or components array
-  if (Object.keys(netMap).length === 0 && parsedJson && typeof parsedJson === 'object') {
-    let compEntries = [];
-    if (Array.isArray(parsedJson.components)) {
-      compEntries = parsedJson.components.map((c, idx) => [String(idx), c]);
-    } else if (parsedJson.components && typeof parsedJson.components === 'object') {
-      compEntries = Object.entries(parsedJson.components);
-    } else {
-      compEntries = Object.entries(parsedJson);
+    const props = comp.props;
+    if (!props || typeof props !== 'object' || Array.isArray(props)) {
+      parseErrors.push(`Component "${compKey}" missing object field "props"`);
+      continue;
+    }
+    const des = typeof props.Designator === 'string' ? props.Designator.trim() : '';
+    if (!des) {
+      parseErrors.push(`Component "${compKey}" missing non-empty props.Designator`);
+      continue;
+    }
+    const pinInfoMap = comp.pinInfoMap;
+    if (!pinInfoMap || typeof pinInfoMap !== 'object' || Array.isArray(pinInfoMap)) {
+      parseErrors.push(`Component "${des}" (${compKey}) missing object field "pinInfoMap"`);
+      continue;
     }
 
-    for (const [key, comp] of compEntries) {
-      if (!comp || typeof comp !== 'object' || !comp.pins) continue;
-      const props = comp.props && typeof comp.props === 'object' ? comp.props : {};
-      const des =
-        props.Designator ||
-        props.designator ||
-        comp.Designator ||
-        comp.designator ||
-        comp.ref ||
-        comp.name ||
-        key;
-      if (Array.isArray(comp.pins)) {
-        for (const p of comp.pins) {
-          if (!p || typeof p !== 'object') continue;
-          const netName = p.net || p.netName || p.network;
-          const pinNum = p.pinNumber || p.number || p.pin || p.name || '?';
-          if (netName) addNetPin(netName, `${des}.${pinNum}`);
-        }
-      } else if (typeof comp.pins === 'object') {
-        for (const [pinKey, pinVal] of Object.entries(comp.pins)) {
-          const netName =
-            typeof pinVal === 'string'
-              ? pinVal
-              : pinVal && typeof pinVal === 'object'
-                ? pinVal.net || pinVal.netName || pinVal.name
-                : null;
-          if (netName) addNetPin(netName, `${des}.${pinKey}`);
-        }
+    for (const [pk, info] of Object.entries(pinInfoMap)) {
+      if (!info || typeof info !== 'object' || Array.isArray(info)) {
+        parseErrors.push(`Component "${des}" (${compKey}) pinInfoMap["${pk}"] is not an object`);
+        continue;
+      }
+      const rawNum = info.number;
+      const pinNum =
+        typeof rawNum === 'string' || (typeof rawNum === 'number' && Number.isFinite(rawNum))
+          ? String(rawNum).trim()
+          : '';
+      if (!pinNum) {
+        parseErrors.push(
+          `Component "${des}" (${compKey}) pinInfoMap["${pk}"] missing non-empty info.number`
+        );
+        continue;
+      }
+      if (info.net !== undefined && info.net !== null && typeof info.net !== 'string') {
+        parseErrors.push(
+          `Component "${des}" (${compKey}) pin "${pinNum}" has non-string info.net`
+        );
+        continue;
+      }
+      if (typeof info.net === 'string' && info.net.trim()) {
+        addNetPin(info.net, `${des}.${pinNum}`);
       }
     }
   }
 
-  const netNames = Object.keys(netMap);
+  if (parseErrors.length > 0) {
+    summary.parsed = false;
+    summary.parseError = parseErrors.join('; ');
+    summary.parseErrors = parseErrors;
+    summary.preview = text.slice(0, 2000);
+    return summary;
+  }
+
+  const netNames = Object.keys(netMap).sort();
   if (netNames.length > 0) {
+    const sortedNets = {};
     for (const k of netNames) {
-      netMap[k].sort();
+      sortedNets[k] = netMap[k].sort();
     }
     summary.parsed = true;
-    summary.nets = netMap;
+    summary.nets = sortedNets;
   } else {
     summary.parsed = false;
-    summary.preview = netlistText.slice(0, 2000);
+    summary.parseError = 'No connected nets extracted from components.*.pinInfoMap';
+    summary.preview = text.slice(0, 2000);
   }
   return summary;
+}
+
+function buildExpectedNetsFromTasks(stubTasks, directWireTasks) {
+  const expected = {};
+  const pinToNet = {};
+  const derivationErrors = [];
+
+  const addPinRef = (netName, designator, pin, source) => {
+    const cleanNet = typeof netName === 'string' ? netName.trim() : '';
+    const cleanDes = typeof designator === 'string' ? designator.trim() : '';
+    const rawPinNum = pin && pin.pinNumber;
+    const cleanPinNum =
+      typeof rawPinNum === 'string' || (typeof rawPinNum === 'number' && Number.isFinite(rawPinNum))
+        ? String(rawPinNum).trim()
+        : '';
+    if (!cleanNet || !cleanDes || !cleanPinNum) {
+      derivationErrors.push(
+        `Invalid ${source} entry: net="${cleanNet}", designator="${cleanDes}", pinNumber="${cleanPinNum}"`
+      );
+      return;
+    }
+    const pinRef = `${cleanDes}.${cleanPinNum}`;
+    if (pinToNet[pinRef] && pinToNet[pinRef] !== cleanNet) {
+      derivationErrors.push(
+        `Conflicting nets for ${pinRef}: "${pinToNet[pinRef]}" vs "${cleanNet}"`
+      );
+      return;
+    }
+    pinToNet[pinRef] = cleanNet;
+    if (!expected[cleanNet]) expected[cleanNet] = [];
+    if (!expected[cleanNet].includes(pinRef)) {
+      expected[cleanNet].push(pinRef);
+    }
+  };
+
+  for (const task of Array.isArray(stubTasks) ? stubTasks : []) {
+    if (!task || typeof task !== 'object') {
+      derivationErrors.push('Invalid stubTask entry: not an object');
+      continue;
+    }
+    addPinRef(task.net, task.designator, task.pin, 'stubTask');
+  }
+
+  for (const task of Array.isArray(directWireTasks) ? directWireTasks : []) {
+    if (!task || typeof task !== 'object') {
+      derivationErrors.push('Invalid directWireTask entry: not an object');
+      continue;
+    }
+    const endpoints = Array.isArray(task.endpoints) ? task.endpoints : [];
+    if (endpoints.length < 2) {
+      derivationErrors.push(
+        `Invalid directWireTask for net "${task.net || ''}": fewer than 2 endpoints`
+      );
+      continue;
+    }
+    for (const ep of endpoints) {
+      addPinRef(task.net, ep && ep.designator, ep && ep.pin, 'directWireTask');
+    }
+  }
+
+  const sortedExpected = {};
+  for (const netName of Object.keys(expected).sort()) {
+    sortedExpected[netName] = expected[netName].sort();
+  }
+  return { expectedNets: sortedExpected, derivationErrors };
+}
+
+function verifyNetlistSummary(summary, expectedNets, derivationErrors) {
+  const safeExpected = expectedNets && typeof expectedNets === 'object' ? expectedNets : {};
+  const derivErrs = Array.isArray(derivationErrors) ? derivationErrors : [];
+  const expectedNames = Object.keys(safeExpected).sort();
+
+  if (!summary || !summary.parsed || !summary.nets || typeof summary.nets !== 'object') {
+    return {
+      ok: false,
+      reason: 'netlist_not_parsed',
+      parseError: summary && summary.parseError ? summary.parseError : 'netlist_not_parsed',
+      derivationErrors: derivErrs,
+      expected: safeExpected,
+      actual: {},
+      expectedNets: safeExpected,
+      actualNetNames: [],
+      missingNets: expectedNames,
+      extraNets: [],
+      perNet: {},
+    };
+  }
+
+  const actualNets = summary.nets;
+  const actualNames = Object.keys(actualNets).sort();
+  const missingNets = expectedNames.filter(
+    (n) => !Object.prototype.hasOwnProperty.call(actualNets, n)
+  );
+  const extraNets = actualNames.filter(
+    (n) => !Object.prototype.hasOwnProperty.call(safeExpected, n)
+  );
+
+  const allNetNames = Array.from(new Set([...expectedNames, ...actualNames])).sort();
+  const perNet = {};
+  let allNetsMatch = true;
+  for (const netName of allNetNames) {
+    const expected = Array.isArray(safeExpected[netName])
+      ? Array.from(new Set(safeExpected[netName].map((s) => String(s).trim()))).sort()
+      : [];
+    const actual = Array.isArray(actualNets[netName])
+      ? Array.from(new Set(actualNets[netName].map((s) => String(s).trim()))).sort()
+      : [];
+    const missingMembers = expected.filter((m) => !actual.includes(m));
+    const extraMembers = actual.filter((m) => !expected.includes(m));
+    const exactMatch =
+      Object.prototype.hasOwnProperty.call(safeExpected, netName) &&
+      Object.prototype.hasOwnProperty.call(actualNets, netName) &&
+      missingMembers.length === 0 &&
+      extraMembers.length === 0;
+    if (!exactMatch) allNetsMatch = false;
+    perNet[netName] = {
+      exactMatch,
+      expected,
+      actual,
+      missingMembers,
+      extraMembers,
+    };
+  }
+
+  let ok = missingNets.length === 0 && extraNets.length === 0 && allNetsMatch;
+  let reason = null;
+  if (derivErrs.length > 0) {
+    ok = false;
+    reason = 'expected_netlist_derivation_failed';
+  } else if (expectedNames.length === 0) {
+    ok = false;
+    reason = 'expected_netlist_empty';
+  } else if (!ok) {
+    reason = 'netlist_mismatch';
+  }
+
+  return {
+    ok,
+    reason,
+    derivationErrors: derivErrs,
+    expected: safeExpected,
+    actual: actualNets,
+    expectedNets: safeExpected,
+    actualNetNames: actualNames,
+    missingNets,
+    extraNets,
+    perNet,
+  };
 }
 
 try {
@@ -1660,27 +1809,41 @@ try {
     }
   }
 
+  // Direct wire tasks (shared between direct wire drawing and design-intent netlist derivation)
+  const directWireTasks = [
+    {
+      net: 'LED_A',
+      endpoints: [
+        { designator: 'R1', pin: rLedPin },
+        { designator: 'D1', pin: dAnode },
+      ],
+    },
+  ];
+
   // Draw direct orthogonal wire for LED_A between R1 and D1 anode
+  const ledATask = directWireTasks[0];
+  const ledAFrom = ledATask.endpoints[0];
+  const ledATo = ledATask.endpoints[1];
   if (
-    rLedPin &&
-    dAnode &&
-    isFiniteCoord(rLedPin.x, rLedPin.y) &&
-    isFiniteCoord(dAnode.x, dAnode.y)
+    ledAFrom.pin &&
+    ledATo.pin &&
+    isFiniteCoord(ledAFrom.pin.x, ledAFrom.pin.y) &&
+    isFiniteCoord(ledATo.pin.x, ledATo.pin.y)
   ) {
     const routed = routeLedAWire(
-      rLedPin,
+      ledAFrom.pin,
       r3v3Pin,
-      dAnode,
+      ledATo.pin,
       dCathode,
       allPins,
       existingStubSegments,
       STUB_LEN
     );
-    const fromLabel = `R1.${rLedPin.pinNumber} -> D1.${dAnode.pinNumber}(${dAnode.pinName || ''})`;
+    const fromLabel = `${ledAFrom.designator}.${ledAFrom.pin.pinNumber} -> ${ledATo.designator}.${ledATo.pin.pinNumber}(${ledATo.pin.pinName || ''})`;
     if (!routed) {
       addError('routeLedA', `Failed to build valid orthogonal wire for ${fromLabel}`, {
-        rLedPin: [rLedPin.x, rLedPin.y],
-        dAnode: [dAnode.x, dAnode.y],
+        rLedPin: [ledAFrom.pin.x, ledAFrom.pin.y],
+        dAnode: [ledATo.pin.x, ledATo.pin.y],
       });
     } else {
       addStep('routeLedA', {
@@ -1700,10 +1863,10 @@ try {
           schematicName,
           pageName,
           line: routed.line,
-          net: 'LED_A',
+          net: ledATask.net,
         });
         result.wires.push({
-          net: 'LED_A',
+          net: ledATask.net,
           from: fromLabel,
           line: routed.line,
           result: wireRes,
@@ -1714,7 +1877,7 @@ try {
       } catch (e) {
         const eo = errToObj(e);
         result.wires.push({
-          net: 'LED_A',
+          net: ledATask.net,
           from: fromLabel,
           line: routed.line,
           result: { ok: false, error: eo },
@@ -1724,8 +1887,8 @@ try {
     }
   } else {
     addError('routeLedA', 'Skipped LED_A direct wire due to missing R1 pin or D1 anode', {
-      hasRLedPin: Boolean(rLedPin),
-      hasDAnode: Boolean(dAnode),
+      hasRLedPin: Boolean(ledAFrom.pin),
+      hasDAnode: Boolean(ledATo.pin),
     });
   }
 
@@ -1948,20 +2111,45 @@ try {
     addError('schDrc', 'sch_Drc.check failed', eo);
   }
 
-  // Export Netlist (JLCEDA JSON)
+  // Export Netlist (JLCEDA JSON) and strictly verify against runtime-derived design-intent netlist
+  // [案例2] 由 stubTasks 与 directWireTasks 推导的设计意图网表反映本脚本实际画出的带缺陷连接
+  // （含缺陷 3：U1 ADJ/GND 并入 LED_A 而非 GND；缺陷 1b/2 不改变连接关系）
+  const { expectedNets, derivationErrors } = buildExpectedNetsFromTasks(stubTasks, directWireTasks);
   try {
     // [案例2] 导出网表名同步为 case2
     const netlistFile = await eda.sch_ManufactureData.getNetlistFile('case2', 'JLCEDA');
     if (netlistFile) {
       const netlistText = await netlistFile.text();
       result.netlistSummary = parseNetlistSummary(netlistFile.name, netlistFile.size, netlistText);
+      const netlistVerification = verifyNetlistSummary(
+        result.netlistSummary,
+        expectedNets,
+        derivationErrors
+      );
+      result.netlistSummary.verification = netlistVerification;
+
       addStep('getNetlistFile', {
         ok: true,
         name: netlistFile.name,
         size: netlistFile.size,
         parsed: result.netlistSummary.parsed,
         netCount: result.netlistSummary.nets ? Object.keys(result.netlistSummary.nets).length : 0,
+        parseError: result.netlistSummary.parseError || undefined,
       });
+      addStep('verifyNetlist', netlistVerification);
+      if (!result.netlistSummary.parsed) {
+        addError(
+          'verifyNetlist',
+          `Failed to parse exported netlist: ${result.netlistSummary.parseError || 'unknown reason'}`,
+          netlistVerification
+        );
+      } else if (!netlistVerification.ok) {
+        addError(
+          'verifyNetlist',
+          'Exported netlist does not strictly match derived design-intent nets and pin member sets',
+          netlistVerification
+        );
+      }
     } else {
       addStep('getNetlistFile', { ok: false, note: 'Returned falsy File' });
       addError('getNetlistFile', 'getNetlistFile returned falsy value');

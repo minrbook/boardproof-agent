@@ -441,25 +441,46 @@ function buildExpectedNets(pinNets) {
 }
 
 function parseNetlistSummary(fileName, fileSize, netlistText) {
+  const text = typeof netlistText === 'string' ? netlistText : String(netlistText ?? '');
   const summary = {
     fileName: fileName || null,
-    size: typeof fileSize === 'number' ? fileSize : netlistText.length,
+    size: typeof fileSize === 'number' ? fileSize : text.length,
     parsed: false,
   };
+
   let parsedJson = null;
   try {
-    parsedJson = JSON.parse(netlistText);
+    parsedJson = JSON.parse(text);
   } catch (e) {
-    summary.parseError = errToObj(e).message;
-    summary.preview = netlistText.slice(0, 2000);
+    summary.parseError = `Invalid JSON: ${errToObj(e).message}`;
+    summary.preview = text.slice(0, 2000);
     return summary;
   }
 
-  if (parsedJson && typeof parsedJson === 'object' && !Array.isArray(parsedJson)) {
-    summary.topKeys = Object.keys(parsedJson).slice(0, 30);
+  if (!parsedJson || typeof parsedJson !== 'object' || Array.isArray(parsedJson)) {
+    summary.parseError = 'Unsupported .enet format: top-level JSON must be an object';
+    summary.preview = text.slice(0, 2000);
+    return summary;
+  }
+
+  summary.topKeys = Object.keys(parsedJson).slice(0, 30);
+
+  const components = parsedJson.components;
+  if (!components || typeof components !== 'object' || Array.isArray(components)) {
+    summary.parseError = 'Unsupported .enet format: missing object field "components"';
+    summary.preview = text.slice(0, 2000);
+    return summary;
+  }
+
+  const compEntries = Object.entries(components);
+  if (compEntries.length === 0) {
+    summary.parseError = 'Unsupported .enet format: "components" is empty';
+    summary.preview = text.slice(0, 2000);
+    return summary;
   }
 
   const netMap = {};
+  const parseErrors = [];
   const addNetPin = (netName, pinRef) => {
     const cleanNet = String(netName || '').trim();
     if (!cleanNet) return;
@@ -467,106 +488,75 @@ function parseNetlistSummary(fileName, fileSize, netlistText) {
     if (!netMap[cleanNet].includes(pinRef)) netMap[cleanNet].push(pinRef);
   };
 
-  // Format A: explicit nets array or object
-  if (parsedJson && parsedJson.nets) {
-    if (Array.isArray(parsedJson.nets)) {
-      for (const item of parsedJson.nets) {
-        if (!item || typeof item !== 'object') continue;
-        const netName = item.name || item.net || item.netName;
-        const pins = item.pins || item.nodes || item.pads || [];
-        if (netName && Array.isArray(pins)) {
-          for (const p of pins) {
-            if (typeof p === 'string') {
-              addNetPin(netName, p);
-            } else if (p && typeof p === 'object') {
-              const des = p.designator || p.component || p.ref || '?';
-              const num = p.pin || p.pinNumber || p.number || p.pad || '?';
-              addNetPin(netName, `${des}.${num}`);
-            }
-          }
-        }
-      }
-    } else if (typeof parsedJson.nets === 'object') {
-      for (const [netName, pins] of Object.entries(parsedJson.nets)) {
-        if (Array.isArray(pins)) {
-          for (const p of pins) {
-            if (typeof p === 'string') {
-              addNetPin(netName, p);
-            } else if (p && typeof p === 'object') {
-              const des = p.designator || p.component || p.ref || '?';
-              const num = p.pin || p.pinNumber || p.number || p.pad || '?';
-              addNetPin(netName, `${des}.${num}`);
-            }
-          }
-        }
-      }
+  for (const [compKey, comp] of compEntries) {
+    if (!comp || typeof comp !== 'object' || Array.isArray(comp)) {
+      parseErrors.push(`Component "${compKey}" is not an object`);
+      continue;
     }
-  }
-
-  // Format B/C: components map (JLCEDA Pro standard .enet JSON) or components array
-  if (Object.keys(netMap).length === 0 && parsedJson && typeof parsedJson === 'object') {
-    let compEntries = [];
-    if (Array.isArray(parsedJson.components)) {
-      compEntries = parsedJson.components.map((c, idx) => [String(idx), c]);
-    } else if (parsedJson.components && typeof parsedJson.components === 'object') {
-      compEntries = Object.entries(parsedJson.components);
-    } else {
-      compEntries = Object.entries(parsedJson);
+    const props = comp.props;
+    if (!props || typeof props !== 'object' || Array.isArray(props)) {
+      parseErrors.push(`Component "${compKey}" missing object field "props"`);
+      continue;
+    }
+    const des = typeof props.Designator === 'string' ? props.Designator.trim() : '';
+    if (!des) {
+      parseErrors.push(`Component "${compKey}" missing non-empty props.Designator`);
+      continue;
+    }
+    const pinInfoMap = comp.pinInfoMap;
+    if (!pinInfoMap || typeof pinInfoMap !== 'object' || Array.isArray(pinInfoMap)) {
+      parseErrors.push(`Component "${des}" (${compKey}) missing object field "pinInfoMap"`);
+      continue;
     }
 
-    for (const [key, comp] of compEntries) {
-      // JLCEDA Pro .enet：components.<id>.pinInfoMap.<k> = { number, net, ... }（执行者修正：原解析未覆盖此格式）
-      if (comp && typeof comp === 'object' && comp.pinInfoMap && typeof comp.pinInfoMap === 'object') {
-        const pprops = comp.props && typeof comp.props === 'object' ? comp.props : {};
-        const pdes = pprops.Designator || key;
-        for (const [pk, info] of Object.entries(comp.pinInfoMap)) {
-          if (!info || typeof info !== 'object') continue;
-          const pnum = info.number != null && String(info.number).trim() ? String(info.number).trim() : pk;
-          if (info.net) addNetPin(info.net, `${pdes}.${pnum}`);
-        }
+    for (const [pk, info] of Object.entries(pinInfoMap)) {
+      if (!info || typeof info !== 'object' || Array.isArray(info)) {
+        parseErrors.push(`Component "${des}" (${compKey}) pinInfoMap["${pk}"] is not an object`);
         continue;
       }
-      if (!comp || typeof comp !== 'object' || !comp.pins) continue;
-      const props = comp.props && typeof comp.props === 'object' ? comp.props : {};
-      const des =
-        props.Designator ||
-        props.designator ||
-        comp.Designator ||
-        comp.designator ||
-        comp.ref ||
-        comp.name ||
-        key;
-      if (Array.isArray(comp.pins)) {
-        for (const p of comp.pins) {
-          if (!p || typeof p !== 'object') continue;
-          const netName = p.net || p.netName || p.network;
-          const pinNum = p.pinNumber || p.number || p.pin || p.name || '?';
-          if (netName) addNetPin(netName, `${des}.${pinNum}`);
-        }
-      } else if (typeof comp.pins === 'object') {
-        for (const [pinKey, pinVal] of Object.entries(comp.pins)) {
-          const netName =
-            typeof pinVal === 'string'
-              ? pinVal
-              : pinVal && typeof pinVal === 'object'
-                ? pinVal.net || pinVal.netName || pinVal.name
-                : null;
-          if (netName) addNetPin(netName, `${des}.${pinKey}`);
-        }
+      const rawNum = info.number;
+      const pinNum =
+        typeof rawNum === 'string' || (typeof rawNum === 'number' && Number.isFinite(rawNum))
+          ? String(rawNum).trim()
+          : '';
+      if (!pinNum) {
+        parseErrors.push(
+          `Component "${des}" (${compKey}) pinInfoMap["${pk}"] missing non-empty info.number`
+        );
+        continue;
+      }
+      if (info.net !== undefined && info.net !== null && typeof info.net !== 'string') {
+        parseErrors.push(
+          `Component "${des}" (${compKey}) pin "${pinNum}" has non-string info.net`
+        );
+        continue;
+      }
+      if (typeof info.net === 'string' && info.net.trim()) {
+        addNetPin(info.net, `${des}.${pinNum}`);
       }
     }
   }
 
-  const netNames = Object.keys(netMap);
+  if (parseErrors.length > 0) {
+    summary.parsed = false;
+    summary.parseError = parseErrors.join('; ');
+    summary.parseErrors = parseErrors;
+    summary.preview = text.slice(0, 2000);
+    return summary;
+  }
+
+  const netNames = Object.keys(netMap).sort();
   if (netNames.length > 0) {
+    const sortedNets = {};
     for (const k of netNames) {
-      netMap[k].sort();
+      sortedNets[k] = netMap[k].sort();
     }
     summary.parsed = true;
-    summary.nets = netMap;
+    summary.nets = sortedNets;
   } else {
     summary.parsed = false;
-    summary.preview = netlistText.slice(0, 2000);
+    summary.parseError = 'No connected nets extracted from components.*.pinInfoMap';
+    summary.preview = text.slice(0, 2000);
   }
   return summary;
 }
