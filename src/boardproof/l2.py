@@ -96,7 +96,7 @@ class _ParsedSpec:
 @dataclass(frozen=True)
 class _SimElement:
     designator: str
-    kind: Literal["R", "C", "diode_vf", "ideal_ldo"]
+    kind: Literal["R", "C", "diode_vf", "ideal_ldo", "relay_coil"]
     spice_name: str
     nets: dict[str, str]
     value_si: float | None = None
@@ -577,49 +577,45 @@ def _build_netlist(
     # 按位号排序，确保完全确定性
     comp_entries.sort(key=lambda item: item[0])
 
-    # 收集所有网络并构建 SPICE 节点映射，检测碰撞
-    node_map: dict[str, str] = {}
-    node_to_net: dict[str, str] = {}
+    # 收集网表中出现过的所有网络（用于检查供电、地与断言网络是否存在）
+    enet_nets: set[str] = set()
     for _, _, pin_info_map in comp_entries:
         for pin_key in sorted(pin_info_map.keys()):
             info = pin_info_map[pin_key]
             if not isinstance(info, dict):
                 continue
             net = info.get("net")
-            if not isinstance(net, str) or not net.strip():
-                continue
-            net_name = net.strip()
-            node_name = _sanitize_net_name(net_name, spec.ground_net)
-            existing = node_to_net.get(node_name)
-            if existing is not None and existing != net_name:
-                errors.append(
-                    _l2_msg(
-                        f"不同网络映射到同一 SPICE 节点 {node_name}：{existing} 与 {net_name}"
-                    )
-                )
-            else:
-                node_to_net[node_name] = net_name
-                node_map[net_name] = node_name
+            if isinstance(net, str) and net.strip():
+                enet_nets.add(net.strip())
 
-    # 检查供电、地、电压断言网络在网表中是否存在
-    if spec.supply_net not in node_map:
+    # 仅对真正进入 SPICE 网表参与仿真的网络建立节点映射并检测碰撞；
+    # 继电器触点等未建模引脚所在网络若无其他被建模元件，不进入 node_map，也不参与仿真。
+    node_map: dict[str, str] = {}
+    node_to_net: dict[str, str] = {}
+
+    def _register_active_net(net_name: str) -> str:
+        node_name = _sanitize_net_name(net_name, spec.ground_net)
+        existing = node_to_net.get(node_name)
+        if existing is not None and existing != net_name:
+            errors.append(
+                _l2_msg(
+                    f"不同网络映射到同一 SPICE 节点 {node_name}：{existing} 与 {net_name}"
+                )
+            )
+        else:
+            node_to_net[node_name] = net_name
+            node_map[net_name] = node_name
+        return node_name
+
+    # 检查供电、地网络在网表中是否存在，存在则纳入仿真节点
+    if spec.supply_net not in enet_nets:
         errors.append(_l2_msg(f"供电网络 {spec.supply_net} 在网表中不存在"))
-    if spec.ground_net not in node_map:
+    else:
+        _register_active_net(spec.supply_net)
+    if spec.ground_net not in enet_nets:
         errors.append(_l2_msg(f"参考地网络 {spec.ground_net} 在网表中不存在"))
-    for assertion in spec.assertions:
-        if isinstance(assertion, _VoltageAssertionSpec):
-            if assertion.net not in node_map:
-                errors.append(
-                    _l2_msg(
-                        f"断言 {assertion.id} 引用的网络 {assertion.net} 在网表中不存在"
-                    )
-                )
-            elif node_map[assertion.net] == "0":
-                errors.append(
-                    _l2_msg(
-                        f"断言 {assertion.id} 引用的网络 {assertion.net} 不能是参考地网络"
-                    )
-                )
+    else:
+        _register_active_net(spec.ground_net)
 
     model_defs: list[str] = []
     elem_lines: list[str] = []
@@ -696,9 +692,12 @@ def _build_netlist(
                     first_ldo_params = (vset_v, vdropout_v)
 
                 spice_name = f"X{designator}"
+                in_node = _register_active_net(in_net)
+                out_node = _register_active_net(out_net)
+                gnd_node = _register_active_net(gnd_net)
                 elem_lines.append(
-                    f"{spice_name} {node_map[in_net]} {node_map[out_net]} "
-                    f"{node_map[gnd_net]} IDEAL_LDO "
+                    f"{spice_name} {in_node} {out_node} "
+                    f"{gnd_node} IDEAL_LDO "
                     f"vset={vset_v:.12g} vdrop={vdropout_v:.12g}"
                 )
                 query_var = f"i(v.{spice_name.lower()}.vsense)"
@@ -808,8 +807,10 @@ def _build_netlist(
                 model_defs.append(
                     f".model {model_name} D(IS={is_val:.6e} N={n_val:.12g})"
                 )
+                a_node = _register_active_net(a_net)
+                k_node = _register_active_net(k_net)
                 elem_lines.append(
-                    f"{spice_name} {node_map[a_net]} {node_map[k_net]} {model_name}"
+                    f"{spice_name} {a_node} {k_node} {model_name}"
                 )
                 query_var = f"@{spice_name.lower()}[id]"
                 sim_elements.append(
@@ -836,6 +837,83 @@ def _build_netlist(
                         "generic": mcfg.get("generic"),
                         "note": mcfg.get("note"),
                         "source": mcfg.get("source"),
+                    }
+                )
+                continue
+
+            if kind == "relay_coil":
+                pins_cfg = mcfg.get("pins")
+                if not isinstance(pins_cfg, dict):
+                    errors.append(_l2_msg(f"元件 {designator} 模型缺少必需字段：pins"))
+                    continue
+
+                a_pins, a_net, a_err = _resolve_pin_group_net(
+                    designator, "coil_a", pins_cfg.get("coil_a"), pin_info_map
+                )
+                b_pins, b_net, b_err = _resolve_pin_group_net(
+                    designator, "coil_b", pins_cfg.get("coil_b"), pin_info_map
+                )
+                for pin_err in (a_err, b_err):
+                    if pin_err is not None:
+                        errors.append(pin_err)
+
+                raw_coil_r = mcfg.get("coil_resistance_ohm")
+                if not _is_finite_number(raw_coil_r) or float(raw_coil_r) <= 0:
+                    errors.append(
+                        _l2_msg(
+                            f"元件 {designator} 模型缺少有效正数字段：coil_resistance_ohm"
+                        )
+                    )
+
+                raw_source = mcfg.get("source")
+                source_valid = (
+                    (isinstance(raw_source, str) and bool(raw_source.strip()))
+                    or (isinstance(raw_source, dict) and bool(raw_source))
+                )
+                if not source_valid:
+                    errors.append(
+                        _l2_msg(
+                            f"元件 {designator} 模型缺少必需字段：source（必须为非空映射或非空字符串）"
+                        )
+                    )
+
+                if (
+                    a_net is None
+                    or b_net is None
+                    or not _is_finite_number(raw_coil_r)
+                    or float(raw_coil_r) <= 0
+                    or not source_valid
+                ):
+                    continue
+
+                coil_r = float(raw_coil_r)
+                spice_name = f"R{designator}_COIL"
+                node_a = _register_active_net(a_net)
+                node_b = _register_active_net(b_net)
+                elem_lines.append(
+                    f"{spice_name} {node_a} {node_b} {coil_r:.12g}"
+                )
+                sim_elements.append(
+                    _SimElement(
+                        designator=designator,
+                        kind="relay_coil",
+                        spice_name=spice_name,
+                        nets={"coil_a": a_net, "coil_b": b_net},
+                        value_si=coil_r,
+                    )
+                )
+                model_records.append(
+                    {
+                        "designator": designator,
+                        "kind": "relay_coil",
+                        "params": {
+                            "pins": {"coil_a": a_pins, "coil_b": b_pins},
+                            "coil_resistance_ohm": coil_r,
+                        },
+                        "ideal": mcfg.get("ideal"),
+                        "generic": mcfg.get("generic"),
+                        "note": mcfg.get("note"),
+                        "source": raw_source,
                     }
                 )
                 continue
@@ -874,8 +952,10 @@ def _build_netlist(
                 )
                 continue
 
+            node1 = _register_active_net(net1)
+            node2 = _register_active_net(net2)
             elem_lines.append(
-                f"{designator} {node_map[net1]} {node_map[net2]} {si_val:.12g}"
+                f"{designator} {node1} {node2} {si_val:.12g}"
             )
             sim_elements.append(
                 _SimElement(
@@ -906,10 +986,29 @@ def _build_netlist(
         # 禁止静默跳过任何未知元件
         errors.append(_l2_msg(f"元件 {designator} 缺少模型映射"))
 
-    # 校验电流断言引用的元件存在且为 diode_vf 模型
+    # 校验电压断言网络与电流断言元件（电流断言仅支持 diode_vf 元件）
     sim_by_desig = {elem.designator: elem for elem in sim_elements}
     for assertion in spec.assertions:
-        if isinstance(assertion, _CurrentAssertionSpec):
+        if isinstance(assertion, _VoltageAssertionSpec):
+            if assertion.net not in enet_nets:
+                errors.append(
+                    _l2_msg(
+                        f"断言 {assertion.id} 引用的网络 {assertion.net} 在网表中不存在"
+                    )
+                )
+            elif assertion.net == spec.ground_net:
+                errors.append(
+                    _l2_msg(
+                        f"断言 {assertion.id} 引用的网络 {assertion.net} 不能是参考地网络"
+                    )
+                )
+            elif not errors and assertion.net not in node_map:
+                errors.append(
+                    _l2_msg(
+                        f"断言 {assertion.id} 引用的网络 {assertion.net} 未连接任何参与仿真的元件"
+                    )
+                )
+        elif isinstance(assertion, _CurrentAssertionSpec):
             if assertion.element not in seen_designators:
                 errors.append(
                     _l2_msg(
@@ -1250,6 +1349,16 @@ def run(
                     "v": v_drop,
                     "i": current,
                     "p": v_drop * current,
+                }
+            elif elem.kind == "relay_coil":
+                v_drop = op_nodes[elem.nets["coil_a"]] - op_nodes[elem.nets["coil_b"]]
+                assert elem.value_si is not None
+                current = v_drop / elem.value_si
+                op_elements[elem.designator] = {
+                    "v": v_drop,
+                    "i": current,
+                    "p": v_drop * current,
+                    "kind": "relay_coil",
                 }
             elif elem.kind == "ideal_ldo":
                 assert elem.query_var is not None

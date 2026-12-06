@@ -24,7 +24,7 @@ DEFAULT_PROFILE = "desktop"
 _STRESS_SOURCE = "L2 .op（各工况点取最差值）"
 
 _SUPPORTED_CATEGORIES: frozenset[str] = frozenset(
-    {"resistor", "capacitor", "led", "linear_regulator", "connector"}
+    {"resistor", "capacitor", "led", "diode", "relay", "linear_regulator", "connector"}
 )
 
 # 各类别所需额定键 -> (立创库属性名或 None, 期望单位类型 "W"|"V"|"A"|"C"|"C/W")
@@ -44,6 +44,16 @@ _CATEGORY_RATING_SPECS: dict[str, tuple[tuple[str, str | None, str], ...]] = {
         ("pd_max_w", "Power(Watts)", "W"),
         ("vr_max_v", None, "V"),
         ("temp_max_c", "Operating Temperature", "C"),
+    ),
+    "diode": (
+        ("vr_max_v", None, "V"),
+        ("if_max_a", None, "A"),
+        ("pd_max_w", None, "W"),
+    ),
+    "relay": (
+        ("contact_current_a", None, "A"),
+        ("contact_voltage_dc_v", None, "V"),
+        ("coil_voltage_max_v", None, "V"),
     ),
     "linear_regulator": (
         ("vin_abs_max_v", "Voltage - Supply", "V"),
@@ -126,6 +136,20 @@ def _fmt_ratio(val: float | None) -> str:
     return f"{val:.4g}"
 
 
+def _fmt_mult(val: float | None) -> str:
+    if val is None:
+        return "∞"
+    return f"{val:.1f}"
+
+
+def _fmt_rated_ratio(val: float | None) -> str:
+    if val is None:
+        return "∞"
+    if val == 0 or val >= 0.01:
+        return f"{val:.2f}"
+    return f"{val:.4g}"
+
+
 def _build_profile_source(
     entry: dict[str, Any],
     *,
@@ -138,6 +162,10 @@ def _build_profile_source(
         out["desktop_choice"] = choice
     elif category_choice:
         out["desktop_choice"] = category_choice
+    for reason_key in ("reason", "reason_t", "reason_r", "reason_l"):
+        reason_val = entry.get(reason_key)
+        if isinstance(reason_val, str) and reason_val.strip():
+            out[reason_key] = reason_val
     return out
 
 
@@ -234,6 +262,16 @@ def _require_bool(
         errors.append(f"[L3] 降额 profile 缺少或非法布尔字段 {path_prefix}{key}")
         return None
     return val
+
+
+def _require_nonempty_str(
+    parent: dict[str, Any], key: str, path_prefix: str, errors: list[str]
+) -> str | None:
+    val = parent.get(key)
+    if not isinstance(val, str) or not val.strip():
+        errors.append(f"[L3] 降额 profile 缺少或非法非空字符串字段 {path_prefix}{key}")
+        return None
+    return val.strip()
 
 
 def _validate_profile_sections(data: dict[str, Any], errors: list[str]) -> None:
@@ -352,6 +390,65 @@ def _validate_profile_sections(data: dict[str, Any], errors: list[str]) -> None:
             dc = _require_number(ct, "derate_c", "connector.temperature.", errors)
             if dc is not None and dc < 0:
                 errors.append("[L3] 降额 profile 中 connector.temperature.derate_c 不能为负")
+
+    # diode
+    diode = _require_dict(data, "diode", "", errors)
+    if diode is not None:
+        for k in ("forward_current", "reverse_voltage", "power"):
+            sub = _require_dict(diode, k, "diode.", errors)
+            if sub is not None:
+                _require_number(sub, "factor", f"diode.{k}.", errors, positive=True)
+                _require_nonempty_str(sub, "reason", f"diode.{k}.", errors)
+        djt = _require_dict(diode, "junction_temperature", "diode.", errors)
+        if djt is not None:
+            _require_number(
+                djt, "factor", "diode.junction_temperature.", errors, positive=True
+            )
+            _require_number(djt, "cap_c", "diode.junction_temperature.", errors)
+            _require_number(djt, "below_rated_c", "diode.junction_temperature.", errors)
+            if djt.get("if_missing") not in ("unchecked", "error"):
+                errors.append(
+                    "[L3] 降额 profile 缺少或非法字段 diode.junction_temperature.if_missing（仅支持 unchecked/error）"
+                )
+            _require_nonempty_str(djt, "reason", "diode.junction_temperature.", errors)
+        dsc = _require_dict(diode, "surge_current", "diode.", errors)
+        if dsc is not None:
+            _require_number(dsc, "factor", "diode.surge_current.", errors, positive=True)
+            if dsc.get("check") not in ("unchecked", "skip"):
+                errors.append(
+                    "[L3] 降额 profile 缺少或非法字段 diode.surge_current.check（仅支持 unchecked/skip）"
+                )
+            _require_nonempty_str(dsc, "reason", "diode.surge_current.", errors)
+
+    # relay
+    relay = _require_dict(data, "relay", "", errors)
+    if relay is not None:
+        rcc = _require_dict(relay, "contact_current", "relay.", errors)
+        if rcc is not None:
+            _require_number(
+                rcc, "factor_t", "relay.contact_current.", errors, positive=True
+            )
+            _require_number(
+                rcc, "factor_r", "relay.contact_current.", errors, positive=True
+            )
+            _require_number(
+                rcc, "factor_l", "relay.contact_current.", errors, positive=True
+            )
+            _require_nonempty_str(rcc, "reason_t", "relay.contact_current.", errors)
+            _require_nonempty_str(rcc, "reason_r", "relay.contact_current.", errors)
+            _require_nonempty_str(rcc, "reason_l", "relay.contact_current.", errors)
+        rcv_contact = _require_dict(relay, "contact_voltage", "relay.", errors)
+        if rcv_contact is not None:
+            _require_number(
+                rcv_contact, "factor", "relay.contact_voltage.", errors, positive=True
+            )
+            _require_nonempty_str(rcv_contact, "reason", "relay.contact_voltage.", errors)
+        rcv_coil = _require_dict(relay, "coil_voltage", "relay.", errors)
+        if rcv_coil is not None:
+            _require_number(
+                rcv_coil, "factor", "relay.coil_voltage.", errors, positive=True
+            )
+            _require_nonempty_str(rcv_coil, "reason", "relay.coil_voltage.", errors)
 
 
 def _parse_attr_value(raw: str, unit_kind: str) -> float | None:
@@ -557,7 +654,7 @@ def _make_row(
     item: str,
     stress: float,
     unit: str,
-    worst_vin_v: float,
+    worst_vin_v: float | None,
     rated: float,
     derated_limit: float,
     factor: float | None,
@@ -566,6 +663,7 @@ def _make_row(
     profile_source: dict[str, Any],
     blockers: list[str],
     conditionals: list[str],
+    stress_source: str = _STRESS_SOURCE,
     note: str | None = None,
     extra: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
@@ -587,7 +685,8 @@ def _make_row(
         status = "OVER_RATED"
         blockers.append(
             f"[L3] {des} 的 {item} 应力 {_fmt_num(stress)} {unit} 超过额定 "
-            f"{_fmt_num(rated)} {unit}（应力比 {_fmt_ratio(ratio_to_rated)}）"
+            f"{_fmt_num(rated)} {unit}（是额定的 {_fmt_mult(ratio_to_rated)} 倍，"
+            f"应力比 {_fmt_ratio(ratio_to_rated)}）"
         )
     elif over_derated:
         if boundary == "absolute":
@@ -595,15 +694,15 @@ def _make_row(
             conditionals.append(
                 f"[L3] {des} 的 {item} 应力 {_fmt_num(stress)} {unit} 超过降额限 "
                 f"{_fmt_num(derated_limit)} {unit} 但未超过额定 {_fmt_num(rated)} {unit}"
-                f"（降额应力比 {_fmt_ratio(ratio_to_derated)}，"
-                f"额定应力比 {_fmt_ratio(ratio_to_rated)}）"
+                f"（是降额限的 {_fmt_mult(ratio_to_derated)} 倍，"
+                f"额定应力比 {_fmt_rated_ratio(ratio_to_rated)}）"
             )
         else:
             status = "OVER_DERATED"
             blockers.append(
                 f"[L3] {des} 的 {item} 应力 {_fmt_num(stress)} {unit} 超过降额限 "
                 f"{_fmt_num(derated_limit)} {unit}"
-                f"（应力比 {_fmt_ratio(ratio_to_derated)}，profile={profile_name}）"
+                f"（是降额限的 {_fmt_mult(ratio_to_derated)} 倍，profile={profile_name}）"
             )
     else:
         status = "PASS"
@@ -621,6 +720,7 @@ def _make_row(
         "ratio_to_rated": ratio_to_rated,
         "ratio_to_derated": ratio_to_derated,
         "status": status,
+        "stress_source": stress_source,
         "profile_source": profile_source,
     }
     if note is not None:
@@ -779,6 +879,7 @@ def run(
         )
 
     resolved_ratings: dict[str, dict[str, float]] = {}
+    resolved_operating: dict[str, dict[str, dict[str, Any]]] = {}
     resistor_ohms: dict[str, float] = {}
 
     for des in designators:
@@ -792,6 +893,47 @@ def run(
         else:
             errors.append(f"[L3] 元件 {des} 在 spec 中的 ratings 必须为映射")
             continue
+
+        part_operating: dict[str, dict[str, Any]] = {}
+        raw_operating = parts_spec[des].get("operating")
+        if raw_operating is not None:
+            if not isinstance(raw_operating, dict):
+                errors.append(f"[L3] 元件 {des} 在 spec 中的 operating 必须为映射")
+            else:
+                for op_key, op_entry in raw_operating.items():
+                    if not isinstance(op_entry, dict):
+                        errors.append(
+                            f"[L3] 元件 {des} 在 spec 中的 operating.{op_key} 必须为映射"
+                        )
+                        continue
+                    op_val = op_entry.get("value")
+                    op_src = op_entry.get("source")
+                    op_ok = True
+                    if not _is_number(op_val) or float(op_val) < 0:
+                        errors.append(
+                            f"[L3] 元件 {des} 在 spec 中的 operating.{op_key}.value 必须为有限非负数"
+                        )
+                        op_ok = False
+                    if not isinstance(op_src, str) or not op_src.strip():
+                        errors.append(
+                            f"[L3] 元件 {des} 在 spec 中的 operating.{op_key}.source 必须为非空字符串"
+                        )
+                        op_ok = False
+                    if op_ok:
+                        part_operating[str(op_key)] = {
+                            "value": float(op_val),
+                            "source": op_src.strip(),
+                        }
+        if cat == "relay":
+            for req_op_key in ("contact_current_a", "contact_voltage_v"):
+                if (
+                    raw_operating is None
+                    or (isinstance(raw_operating, dict) and req_op_key not in raw_operating)
+                ):
+                    errors.append(
+                        f"[L3] 继电器 {des} 缺少必需字段 operating.{req_op_key}"
+                    )
+        resolved_operating[des] = part_operating
 
         part_vals: dict[str, float] = {}
         part_rec: dict[str, Any] = {}
@@ -812,8 +954,8 @@ def run(
                 part_vals[key] = val
                 part_rec[key] = rec
 
-        if cat == "led":
-            led_jt_required = prof["led"]["junction_temperature"]["if_missing"] != "unchecked"
+        if cat in ("led", "diode"):
+            jt_required = prof[cat]["junction_temperature"]["if_missing"] != "unchecked"
             for key, attr_name, unit_kind in _LED_THERMAL_RATING_SPECS:
                 val, rec = _resolve_rating(
                     des,
@@ -824,7 +966,7 @@ def run(
                     unit_kind,
                     rating_notes,
                     errors,
-                    required=led_jt_required,
+                    required=jt_required,
                 )
                 if val is not None and rec is not None:
                     part_vals[key] = val
@@ -856,7 +998,7 @@ def run(
                 if not isinstance(elem, dict) or not _is_number(elem.get("v")):
                     errors.append(f"[L3] 元件 {des} 在 L2 工作点中缺失")
                     break
-        elif cat == "led":
+        elif cat in ("led", "diode"):
             for pt in points:
                 elem = pt["op"]["elements"].get(des)
                 if (
@@ -866,6 +1008,18 @@ def run(
                     or not _is_number(elem.get("p"))
                 ):
                     errors.append(f"[L3] 元件 {des} 在 L2 工作点中缺失")
+                    break
+        elif cat == "relay":
+            for pt in points:
+                elem = pt["op"]["elements"].get(des)
+                if (
+                    not isinstance(elem, dict)
+                    or elem.get("kind") != "relay_coil"
+                    or not _is_number(elem.get("v"))
+                ):
+                    errors.append(
+                        f"[L3] 继电器 {des} 在 L2 工作点中缺失或模型类型不是 relay_coil"
+                    )
                     break
         elif cat == "linear_regulator":
             for pt in points:
@@ -879,23 +1033,24 @@ def run(
                     errors.append(f"[L3] 元件 {des} 在 L2 工作点中缺失")
                     break
         elif cat == "connector":
-            pin_nets = enet_comps[des]["pin_nets"]
-            if not pin_nets:
-                errors.append(f"[L3] 连接器 {des} 缺少引脚网络信息")
-            else:
-                missing_net: str | None = None
-                for pt in points:
-                    nodes = pt["op"]["nodes"]
-                    for net in pin_nets:
-                        if net not in nodes or not _is_number(nodes[net]):
-                            missing_net = net
+            if "voltage_v" not in part_operating:
+                pin_nets = enet_comps[des]["pin_nets"]
+                if not pin_nets:
+                    errors.append(f"[L3] 连接器 {des} 缺少引脚网络信息")
+                else:
+                    missing_net: str | None = None
+                    for pt in points:
+                        nodes = pt["op"]["nodes"]
+                        for net in pin_nets:
+                            if net not in nodes or not _is_number(nodes[net]):
+                                missing_net = net
+                                break
+                        if missing_net is not None:
                             break
                     if missing_net is not None:
-                        break
-                if missing_net is not None:
-                    errors.append(
-                        f"[L3] 连接器 {des} 的引脚网络「{missing_net}」不在 L2 工作点 nodes 中"
-                    )
+                        errors.append(
+                            f"[L3] 连接器 {des} 的引脚网络「{missing_net}」不在 L2 工作点 nodes 中"
+                        )
 
     if errors:
         return L3Result(
@@ -1079,6 +1234,7 @@ def run(
                         "ratio_to_rated": None,
                         "ratio_to_derated": None,
                         "status": lv_status,
+                        "stress_source": _STRESS_SOURCE,
                         "profile_source": _build_profile_source(lv_cfg),
                     }
                 )
@@ -1252,6 +1408,258 @@ def run(
                     )
                 )
 
+        elif cat == "diode":
+            diode_cfg = prof["diode"]
+
+            if_cfg = diode_cfg["forward_current"]
+            if_factor = float(if_cfg["factor"])
+            if_rated = r_vals["if_max_a"]
+            if_stress, if_vin = _worst_of(
+                points,
+                lambda pt, d=des: max(0.0, float(pt["op"]["elements"][d]["i"])),
+            )
+            rows.append(
+                _make_row(
+                    des=des,
+                    category=cat,
+                    item="forward_current",
+                    stress=if_stress,
+                    unit="A",
+                    worst_vin_v=if_vin,
+                    rated=if_rated,
+                    derated_limit=if_factor * if_rated,
+                    factor=if_factor,
+                    boundary=boundary,
+                    profile_name=prof_name,
+                    profile_source=_build_profile_source(if_cfg),
+                    blockers=blockers,
+                    conditionals=conditionals,
+                )
+            )
+
+            vr_cfg = diode_cfg["reverse_voltage"]
+            vr_factor = float(vr_cfg["factor"])
+            vr_rated = r_vals["vr_max_v"]
+            vr_stress, vr_vin = _worst_of(
+                points,
+                lambda pt, d=des: max(0.0, -float(pt["op"]["elements"][d]["v"])),
+            )
+            rows.append(
+                _make_row(
+                    des=des,
+                    category=cat,
+                    item="reverse_voltage",
+                    stress=vr_stress,
+                    unit="V",
+                    worst_vin_v=vr_vin,
+                    rated=vr_rated,
+                    derated_limit=vr_factor * vr_rated,
+                    factor=vr_factor,
+                    boundary=boundary,
+                    profile_name=prof_name,
+                    profile_source=_build_profile_source(vr_cfg),
+                    blockers=blockers,
+                    conditionals=conditionals,
+                )
+            )
+
+            pd_cfg = diode_cfg["power"]
+            pd_factor = float(pd_cfg["factor"])
+            pd_rated = r_vals["pd_max_w"]
+            pd_stress, pd_vin = _worst_of(
+                points,
+                lambda pt, d=des: max(0.0, float(pt["op"]["elements"][d]["p"])),
+            )
+            rows.append(
+                _make_row(
+                    des=des,
+                    category=cat,
+                    item="power",
+                    stress=pd_stress,
+                    unit="W",
+                    worst_vin_v=pd_vin,
+                    rated=pd_rated,
+                    derated_limit=pd_factor * pd_rated,
+                    factor=pd_factor,
+                    boundary=boundary,
+                    profile_name=prof_name,
+                    profile_source=_build_profile_source(pd_cfg),
+                    blockers=blockers,
+                    conditionals=conditionals,
+                )
+            )
+
+            jt_cfg = diode_cfg["junction_temperature"]
+            missing_thermal = [
+                k for k in ("tj_max_c", "theta_ja_c_per_w") if k not in r_vals
+            ]
+            if missing_thermal:
+                missing_str = "、".join(missing_thermal)
+                msg = (
+                    f"[L3] {des} 结温未检：器件手册未给出 Tjmax/热阻"
+                    f"（缺 {missing_str}），不编造数值，也不视为通过"
+                )
+                conditionals.append(msg)
+                unchecked.append(
+                    {
+                        "designator": des,
+                        "item": "junction_temperature",
+                        "reason": msg,
+                        "profile_source": _build_profile_source(jt_cfg),
+                    }
+                )
+            else:
+                tj_max = r_vals["tj_max_c"]
+                theta_ja = r_vals["theta_ja_c_per_w"]
+                jt_factor = float(jt_cfg["factor"])
+                jt_derated = min(
+                    jt_factor * tj_max,
+                    float(jt_cfg["cap_c"]),
+                    tj_max - float(jt_cfg["below_rated_c"]),
+                )
+                tj_stress = ambient_c + pd_stress * theta_ja
+                rows.append(
+                    _make_row(
+                        des=des,
+                        category=cat,
+                        item="junction_temperature",
+                        stress=tj_stress,
+                        unit="°C",
+                        worst_vin_v=pd_vin,
+                        rated=tj_max,
+                        derated_limit=jt_derated,
+                        factor=jt_factor,
+                        boundary=boundary,
+                        profile_name=prof_name,
+                        profile_source=_build_profile_source(jt_cfg),
+                        blockers=blockers,
+                        conditionals=conditionals,
+                    )
+                )
+
+            sc_cfg = diode_cfg["surge_current"]
+            if sc_cfg.get("check") == "unchecked":
+                sc_factor = float(sc_cfg["factor"])
+                sc_source = _build_profile_source(sc_cfg)
+                sc_msg = (
+                    f"[L3] {des} 浪涌/续流电流未检：L2 只做稳态工作点，"
+                    f"不仿真开关瞬态（NASA S1 Table 4 Surge Current {sc_factor:.2f}）"
+                )
+                conditionals.append(sc_msg)
+                unchecked.append(
+                    {
+                        "designator": des,
+                        "item": "surge_current",
+                        "reason": sc_msg,
+                        "profile_source": sc_source,
+                    }
+                )
+                rows.append(
+                    {
+                        "designator": des,
+                        "category": cat,
+                        "item": "surge_current",
+                        "stress": None,
+                        "unit": "A",
+                        "worst_vin_v": None,
+                        "rated": None,
+                        "derated_limit": None,
+                        "factor": sc_factor,
+                        "ratio_to_rated": None,
+                        "ratio_to_derated": None,
+                        "status": "UNCHECKED",
+                        "stress_source": None,
+                        "note": sc_msg,
+                        "profile_source": sc_source,
+                    }
+                )
+
+        elif cat == "relay":
+            relay_cfg = prof["relay"]
+            part_op = resolved_operating[des]
+
+            rc_cfg = relay_cfg["contact_current"]
+            factor_t = float(rc_cfg["factor_t"])
+            factor_r = float(rc_cfg["factor_r"])
+            factor_l = float(rc_cfg["factor_l"])
+            rc_factor = factor_t * factor_r * factor_l
+            rc_rated = r_vals["contact_current_a"]
+            rc_op = part_op["contact_current_a"]
+            rows.append(
+                _make_row(
+                    des=des,
+                    category=cat,
+                    item="contact_current",
+                    stress=rc_op["value"],
+                    unit="A",
+                    worst_vin_v=None,
+                    rated=rc_rated,
+                    derated_limit=rc_rated * rc_factor,
+                    factor=rc_factor,
+                    boundary=boundary,
+                    profile_name=prof_name,
+                    profile_source=_build_profile_source(rc_cfg),
+                    blockers=blockers,
+                    conditionals=conditionals,
+                    stress_source=f"spec operating：{rc_op['source']}",
+                    extra={
+                        "factor_t": factor_t,
+                        "factor_r": factor_r,
+                        "factor_l": factor_l,
+                    },
+                )
+            )
+
+            rv_cfg = relay_cfg["contact_voltage"]
+            rv_factor = float(rv_cfg["factor"])
+            rv_rated = r_vals["contact_voltage_dc_v"]
+            rv_op = part_op["contact_voltage_v"]
+            rows.append(
+                _make_row(
+                    des=des,
+                    category=cat,
+                    item="contact_voltage",
+                    stress=rv_op["value"],
+                    unit="V",
+                    worst_vin_v=None,
+                    rated=rv_rated,
+                    derated_limit=rv_factor * rv_rated,
+                    factor=rv_factor,
+                    boundary=boundary,
+                    profile_name=prof_name,
+                    profile_source=_build_profile_source(rv_cfg),
+                    blockers=blockers,
+                    conditionals=conditionals,
+                    stress_source=f"spec operating：{rv_op['source']}",
+                )
+            )
+
+            coil_cfg = relay_cfg["coil_voltage"]
+            coil_factor = float(coil_cfg["factor"])
+            coil_rated = r_vals["coil_voltage_max_v"]
+            coil_stress, coil_vin = _worst_of(
+                points,
+                lambda pt, d=des: abs(float(pt["op"]["elements"][d]["v"])),
+            )
+            rows.append(
+                _make_row(
+                    des=des,
+                    category=cat,
+                    item="coil_voltage",
+                    stress=coil_stress,
+                    unit="V",
+                    worst_vin_v=coil_vin,
+                    rated=coil_rated,
+                    derated_limit=coil_factor * coil_rated,
+                    factor=coil_factor,
+                    boundary=boundary,
+                    profile_name=prof_name,
+                    profile_source=_build_profile_source(coil_cfg),
+                    blockers=blockers,
+                    conditionals=conditionals,
+                )
+            )
+
         elif cat == "linear_regulator":
             ldo_cfg = prof["linear_regulator"]
 
@@ -1376,6 +1784,7 @@ def run(
 
         elif cat == "connector":
             conn_cfg = prof["connector"]
+            part_op = resolved_operating[des]
             pin_nets: list[str] = enet_comps[des]["pin_nets"]
             pin_net_set = set(pin_nets)
 
@@ -1392,12 +1801,21 @@ def run(
                 )
                 v_factor = None
 
-            def _conn_v_diff(pt: dict[str, Any], nets: list[str] = pin_nets) -> float:
-                nodes = pt["op"]["nodes"]
-                voltages = [float(nodes[n]) for n in nets]
-                return max(voltages) - min(voltages)
+            if "voltage_v" in part_op:
+                op_v = part_op["voltage_v"]
+                v_stress = op_v["value"]
+                v_vin: float | None = None
+                v_stress_source = f"spec operating：{op_v['source']}"
+            else:
 
-            v_stress, v_vin = _worst_of(points, _conn_v_diff)
+                def _conn_v_diff(pt: dict[str, Any], nets: list[str] = pin_nets) -> float:
+                    nodes = pt["op"]["nodes"]
+                    voltages = [float(nodes[n]) for n in nets]
+                    return max(voltages) - min(voltages)
+
+                v_stress, v_vin = _worst_of(points, _conn_v_diff)
+                v_stress_source = _STRESS_SOURCE
+
             rows.append(
                 _make_row(
                     des=des,
@@ -1414,31 +1832,24 @@ def run(
                     profile_source=_build_profile_source(cv_cfg),
                     blockers=blockers,
                     conditionals=conditionals,
+                    stress_source=v_stress_source,
                 )
             )
 
             cc_cfg = conn_cfg["current"]
             if cc_cfg["mode"] == "manufacturer_rating":
-                has_supply = all(
-                    isinstance(pt["op"].get("supply"), dict)
-                    and pt["op"]["supply"].get("net") in pin_net_set
-                    and _is_number(pt["op"]["supply"].get("i"))
-                    for pt in points
-                )
-                if has_supply:
+                if "current_a" in part_op:
+                    op_c = part_op["current_a"]
                     c_factor = float(cc_cfg["factor"])
                     c_rated = r_vals["current_a"]
-                    c_stress, c_vin = _worst_of(
-                        points, lambda pt: abs(float(pt["op"]["supply"]["i"]))
-                    )
                     rows.append(
                         _make_row(
                             des=des,
                             category=cat,
                             item="current",
-                            stress=c_stress,
+                            stress=op_c["value"],
                             unit="A",
-                            worst_vin_v=c_vin,
+                            worst_vin_v=None,
                             rated=c_rated,
                             derated_limit=c_factor * c_rated,
                             factor=c_factor,
@@ -1447,14 +1858,46 @@ def run(
                             profile_source=_build_profile_source(cc_cfg),
                             blockers=blockers,
                             conditionals=conditionals,
+                            stress_source=f"spec operating：{op_c['source']}",
                         )
                     )
                 else:
-                    msg = f"[L3] {des} 的电流未检：仿真中无法确定其电流"
-                    conditionals.append(msg)
-                    unchecked.append(
-                        {"designator": des, "item": "current", "reason": msg}
+                    has_supply = all(
+                        isinstance(pt["op"].get("supply"), dict)
+                        and pt["op"]["supply"].get("net") in pin_net_set
+                        and _is_number(pt["op"]["supply"].get("i"))
+                        for pt in points
                     )
+                    if has_supply:
+                        c_factor = float(cc_cfg["factor"])
+                        c_rated = r_vals["current_a"]
+                        c_stress, c_vin = _worst_of(
+                            points, lambda pt: abs(float(pt["op"]["supply"]["i"]))
+                        )
+                        rows.append(
+                            _make_row(
+                                des=des,
+                                category=cat,
+                                item="current",
+                                stress=c_stress,
+                                unit="A",
+                                worst_vin_v=c_vin,
+                                rated=c_rated,
+                                derated_limit=c_factor * c_rated,
+                                factor=c_factor,
+                                boundary=boundary,
+                                profile_name=prof_name,
+                                profile_source=_build_profile_source(cc_cfg),
+                                blockers=blockers,
+                                conditionals=conditionals,
+                            )
+                        )
+                    else:
+                        msg = f"[L3] {des} 的电流未检：仿真中无法确定其电流"
+                        conditionals.append(msg)
+                        unchecked.append(
+                            {"designator": des, "item": "current", "reason": msg}
+                        )
             else:
                 msg = (
                     f"[L3] {des} 的触点电流未检：{prof_name} profile 要求按 "

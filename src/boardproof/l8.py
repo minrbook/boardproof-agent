@@ -11,6 +11,8 @@ import shutil
 import tempfile
 from typing import Any
 
+from boardproof import warn_items
+
 PACK_FILENAME = "trust_evidence_pack.json"
 CERT_MD_FILENAME = "TRUST_CERTIFICATE.md"
 CERT_HTML_FILENAME = "TRUST_CERTIFICATE.html"
@@ -304,6 +306,8 @@ def _build_l2_rows(layers: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _format_l3_row_req(designator: str, stress_key: str, row: dict[str, Any]) -> str:
+    if row.get("status") == "UNCHECKED" and row.get("note"):
+        return str(row["note"])
     unit = str(row.get("unit") or "")
     derated = row.get("derated_limit")
     rated = row.get("rated")
@@ -344,6 +348,7 @@ def _build_l3_rows(layers: dict[str, Any]) -> list[dict[str, Any]]:
         ]
 
     rows: list[dict[str, Any]] = []
+    seen_unchecked: set[tuple[str, str]] = set()
     for idx, row in enumerate(raw_rows):
         if not isinstance(row, dict):
             continue
@@ -354,12 +359,15 @@ def _build_l3_rows(layers: dict[str, Any]) -> list[dict[str, Any]]:
             raw_stress = row.get("stress")
             stress_key = str(raw_stress) if raw_stress is not None else f"item{idx}"
         stress_key_str = str(stress_key)
+        row_status = str(row.get("status") or l3_status)
+        if row_status == "UNCHECKED":
+            seen_unchecked.add((designator, stress_key_str))
         rows.append(
             _make_trace_row(
                 req_id=f"L3.{designator}.{stress_key_str}",
                 layer="L3",
                 requirement=_format_l3_row_req(designator, stress_key_str, row),
-                status=str(row.get("status") or l3_status),
+                status=row_status,
                 evidence_ref=f"/layers/L3/rows/{idx}",
                 source=_extract_source(row),
             )
@@ -371,6 +379,8 @@ def _build_l3_rows(layers: dict[str, Any]) -> list[dict[str, Any]]:
         designator = str(item.get("designator") or f"unchecked{idx}")
         stress_key = item.get("item") or item.get("stress") or f"item{idx}"
         stress_key_str = str(stress_key)
+        if (designator, stress_key_str) in seen_unchecked:
+            continue
         reason = str(item.get("reason") or f"{designator} {stress_key_str} 未检")
         rows.append(
             _make_trace_row(
@@ -773,6 +783,68 @@ def _md_cell(value: Any) -> str:
     return text.replace("|", "\\|").replace("\n", " ")
 
 
+def _warn_limit_display(item: dict[str, Any]) -> str:
+    limit_str = warn_items.format_limit(item)
+    limit_label = str(item.get("limit_label") or "")
+    if limit_label and limit_label != "门限":
+        return f"{limit_str}（{limit_label}）"
+    return limit_str
+
+
+def _warn_items_md_lines(pack: dict[str, Any]) -> list[str]:
+    """渲染超限预警项（WARN）的 Markdown 表格；无此类项时返回空列表。"""
+    items = warn_items.collect(pack)
+    if not items:
+        return []
+    lines: list[str] = [
+        "## 超限预警项（WARN）：实际值 / 门限 / 倍数",
+        "",
+        "| 层 | 对象 | 指标 | 实际值 | 门限 | 倍数 |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for item in items:
+        ratio_text = warn_items.format_ratio(item)
+        lines.append(
+            f"| {_md_cell(item.get('layer'))} "
+            f"| {_md_cell(item.get('target'))} "
+            f"| {_md_cell(item.get('metric'))} "
+            f"| {_md_cell(warn_items.format_actual(item))} "
+            f"| {_md_cell(_warn_limit_display(item))} "
+            f"| **{_md_cell(ratio_text)}** |"
+        )
+    lines.append("")
+    return lines
+
+
+def _warn_items_html(pack: dict[str, Any]) -> str:
+    """渲染超限预警项（WARN）的 HTML section；无此类项时返回空字符串。"""
+    items = warn_items.collect(pack)
+    if not items:
+        return ""
+    rows_html = "".join(
+        "<tr>"
+        f"<td><code>{_esc(item.get('layer'))}</code></td>"
+        f"<td>{_esc(item.get('target'))}</td>"
+        f"<td>{_esc(item.get('metric'))}</td>"
+        f"<td>{_esc(warn_items.format_actual(item))}</td>"
+        f"<td>{_esc(_warn_limit_display(item))}</td>"
+        f'<td class="warn-ratio">{_esc(warn_items.format_ratio(item))}</td>'
+        "</tr>"
+        for item in items
+    )
+    return (
+        '<section class="warn-section">\n'
+        "<h2>超限预警项（WARN）：实际值 / 门限 / 倍数</h2>\n"
+        '<div class="table-wrap">\n'
+        "<table>\n"
+        "<thead><tr><th>层</th><th>对象</th><th>指标</th><th>实际值</th><th>门限</th><th>倍数</th></tr></thead>\n"
+        f"<tbody>{rows_html}</tbody>\n"
+        "</table>\n"
+        "</div>\n"
+        "</section>\n"
+    )
+
+
 def _fix_plan_md_lines(pack: dict[str, Any]) -> list[str]:
     """渲染证据包中 fix_plan 段的 Markdown 行。"""
     fp = pack.get("fix_plan")
@@ -1026,6 +1098,8 @@ def render_markdown(pack: dict[str, Any]) -> str:
         else:
             lines.append("- 无")
         lines.append("")
+
+    lines.extend(_warn_items_md_lines(pack_dict))
 
     lines.extend(_fix_plan_md_lines(pack_dict))
 
@@ -1360,6 +1434,15 @@ code {
   color: var(--muted);
   margin: 0;
 }
+.warn-section {
+  border: 2px solid var(--warn-border);
+}
+.warn-ratio {
+  font-weight: 700;
+  color: var(--bad-text);
+  background: var(--warn-bg);
+  white-space: nowrap;
+}
 .table-wrap {
   overflow-x: auto;
 }
@@ -1412,6 +1495,7 @@ code {
         f"{_finding_block_html('未执行（必需）', not_run)}\n"
         "</div>\n"
         "</section>\n"
+        f"{_warn_items_html(pack_dict)}"
         f"{_fix_plan_html(pack_dict)}\n"
         "<section>\n"
         "<h2>各层状态（L1–L8）</h2>\n"

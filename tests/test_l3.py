@@ -297,7 +297,12 @@ def test_desktop_gray_zone_r1_power(tmp_path: Path):
     r1_pwr = find_row(res, "R1", "power")
     assert r1_pwr["status"] == "GRAY"
     assert any(
-        "R1" in c and "power" in c and "超过降额限" in c and "但未超过额定" in c
+        "R1" in c
+        and "power" in c
+        and "超过降额限" in c
+        and "但未超过额定" in c
+        and "是降额限的 1.3 倍" in c
+        and "额定应力比 0.80" in c
         for c in res.conditionals
     )
 
@@ -313,7 +318,10 @@ def test_over_rated_blocks_c1_voltage(tmp_path: Path):
     assert res.status == "FAIL"
     c1_v = find_row(res, "C1", "voltage")
     assert c1_v["status"] == "OVER_RATED"
-    assert any("C1" in r and "voltage" in r and "超过额定" in r for r in res.reasons)
+    assert any(
+        "C1" in r and "voltage" in r and "超过额定" in r and "是额定的 1.2 倍" in r
+        for r in res.reasons
+    )
 
 
 def test_missing_rating_in_enet_and_spec_is_error(tmp_path: Path):
@@ -384,7 +392,11 @@ def test_strict_profile_blocks_gray_zone_r1_power(tmp_path: Path):
     r1_pwr = find_row(res, "R1", "power")
     assert r1_pwr["status"] == "OVER_DERATED"
     assert any(
-        "R1" in r and "power" in r and "超过降额限" in r and "profile=strict" in r
+        "R1" in r
+        and "power" in r
+        and "超过降额限" in r
+        and "是降额限的 1.3 倍" in r
+        and "profile=strict" in r
         for r in res.reasons
     )
 
@@ -447,7 +459,7 @@ def test_profiles_source_completeness_and_desktop_choices():
             # l5 段为 L5 预警门限、fix_plan 段为修复白名单（均非 NASA 出处），不在本测试范围
             if path in ("l5", "fix_plan") or path.startswith(("l5.", "fix_plan.")):
                 continue
-            if any(k in obj for k in ("factor", "value", "t1_c")):
+            if any(k in obj for k in ("factor", "factor_t", "value", "t1_c")):
                 checked_count += 1
                 src = obj.get("source")
                 assert isinstance(src, dict), f"{name}:{path} 缺少 source"
@@ -482,3 +494,374 @@ def test_profiles_source_completeness_and_desktop_choices():
         assert isinstance(choice, str) and choice.strip(), (
             f"desktop 偏离项 {label} 缺少非空 desktop_choice"
         )
+
+
+def _make_relay_board_fixture() -> tuple[dict[str, Any], dict[str, Any], L2Result]:
+    """构造含二极管 D2（diode）、继电器 K1（relay）与隔离负载连接器 J2（connector + operating）的 L3 测试夹具。"""
+    enet = {
+        "version": "2.0.0",
+        "components": {
+            "gge_d2": {
+                "props": {
+                    "Designator": "D2",
+                    # 故意放立创库属性以验证 diode 只读 spec（立创库属性名为 None）
+                    "Forward Current": "999A",
+                },
+                "pinInfoMap": {
+                    "1": {"name": "A", "number": "1", "net": "GND"},
+                    "2": {"name": "K", "number": "2", "net": "5V"},
+                },
+            },
+            "gge_k1": {
+                "props": {"Designator": "K1"},
+                "pinInfoMap": {
+                    "1": {"name": "COIL+", "number": "1", "net": "5V"},
+                    "2": {"name": "COIL-", "number": "2", "net": "GND"},
+                    "3": {"name": "COM", "number": "3", "net": "HV_COM"},
+                    "4": {"name": "NO", "number": "4", "net": "HV_NO"},
+                },
+            },
+            "gge_j2": {
+                "props": {
+                    "Designator": "J2",
+                    "Operating Temperature": "-40℃~+105℃",
+                    "Voltage Rating (Max)": "250V",
+                    "Current Rating": "10A",
+                },
+                "pinInfoMap": {
+                    "1": {"name": "1", "number": "1", "net": "HV_COM"},
+                    "2": {"name": "2", "number": "2", "net": "HV_NO"},
+                },
+            },
+        },
+    }
+    spec = {
+        "schema_version": 1,
+        "l3": {
+            "parts": {
+                "D2": {
+                    "category": "diode",
+                    "ratings": {
+                        "vr_max_v": {"value": 100, "source": "测试用示例值"},
+                        "if_max_a": {"value": 0.2, "source": "测试用示例值"},
+                        "pd_max_w": {"value": 0.5, "source": "测试用示例值"},
+                        "tj_max_c": {"value": 150, "source": "测试用示例值"},
+                        "theta_ja_c_per_w": {"value": 250, "source": "测试用示例值"},
+                    },
+                },
+                "K1": {
+                    "category": "relay",
+                    "ratings": {
+                        "contact_current_a": {"value": 10, "source": "测试用示例值"},
+                        "contact_voltage_dc_v": {"value": 30, "source": "测试用示例值"},
+                        "coil_voltage_max_v": {"value": 6.5, "source": "测试用示例值"},
+                    },
+                    "operating": {
+                        "contact_current_a": {
+                            "value": 3.0,
+                            "source": "测试用示例值（3A 阻性负载）",
+                        },
+                        "contact_voltage_v": {
+                            "value": 24.0,
+                            "source": "测试用示例值（24V DC 负载）",
+                        },
+                    },
+                },
+                "J2": {
+                    "category": "connector",
+                    "ratings": {
+                        "current_a": {"value": 10, "source": "测试用示例值"},
+                        "voltage_working_v": {"value": 250, "source": "测试用示例值"},
+                        "dwv_v": {"value": 500, "source": "测试用示例值"},
+                        "temp_max_c": {"value": 105, "source": "测试用示例值"},
+                    },
+                    "operating": {
+                        "voltage_v": {
+                            "value": 24.0,
+                            "source": "测试用示例值（24V DC 负载）",
+                        },
+                        "current_a": {
+                            "value": 3.0,
+                            "source": "测试用示例值（3A 阻性负载）",
+                        },
+                    },
+                },
+            }
+        },
+    }
+    points = [
+        {
+            "vin_v": vin,
+            "op": {
+                # 注意 HV_COM / HV_NO 不在 L2 nodes 中
+                "nodes": {"5V": vin, "GND": 0.0},
+                "elements": {
+                    "D2": {"v": -vin, "i": -1e-12, "p": vin * 1e-12},
+                    "K1": {
+                        "v": vin,
+                        "i": vin / 125.0,
+                        "p": vin * vin / 125.0,
+                        "kind": "relay_coil",
+                    },
+                },
+                "supply": {"net": "5V", "v": vin, "i": vin / 125.0},
+            },
+        }
+        for vin in (4.75, 5.0, 5.25)
+    ]
+    l2_res = L2Result(
+        status="PASS",
+        reasons=[],
+        details={
+            "models": [
+                {"designator": "D2", "kind": "diode_vf", "params": {}},
+                {"designator": "K1", "kind": "relay_coil", "params": {"coil_resistance_ohm": 125.0}},
+                {"designator": "J2", "kind": "port", "params": {}},
+            ],
+            "points": points,
+        },
+    )
+    return enet, spec, l2_res
+
+
+def _write_spec_doc(tmp_path: Path, doc: dict[str, Any], name: str = "spec.yaml") -> Path:
+    path = tmp_path / name
+    path.write_text(yaml.safe_dump(doc, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    return path
+
+
+def test_l3_diode_relay_and_connector_operating_pass_with_surge_unchecked(tmp_path: Path):
+    """验证 diode、relay、connector operating 正常判定，以及 diode.surge_current 未检灰区行。"""
+    enet, spec, l2_res = _make_relay_board_fixture()
+    spec_path = _write_spec_doc(tmp_path, spec)
+
+    res = l3.run(json.dumps(enet, ensure_ascii=False), spec_path, l2_res)
+
+    assert res.status == "WARN"
+    assert res.reasons == []
+    # 仅 D2 surge_current 为未检灰区项
+    expected_surge_msg = (
+        "[L3] D2 浪涌/续流电流未检：L2 只做稳态工作点，不仿真开关瞬态"
+        "（NASA S1 Table 4 Surge Current 0.50）"
+    )
+    assert res.conditionals == [expected_surge_msg]
+    assert any(
+        u["designator"] == "D2" and u["item"] == "surge_current" and u["reason"] == expected_surge_msg
+        for u in res.details["unchecked"]
+    )
+
+    # 1. diode 各项判定与只读 spec（忽略立创库 999A）
+    assert res.details["ratings"]["D2"]["if_max_a"]["from"] == "spec"
+    d2_vr = find_row(res, "D2", "reverse_voltage")
+    assert d2_vr["status"] == "PASS"
+    assert d2_vr["stress"] == pytest.approx(5.25)
+    assert d2_vr["derated_limit"] == pytest.approx(70.0)
+    assert d2_vr["worst_vin_v"] == pytest.approx(5.25)
+    assert d2_vr["stress_source"] == l3._STRESS_SOURCE
+    assert d2_vr["profile_source"]["reason"]
+
+    d2_if = find_row(res, "D2", "forward_current")
+    assert d2_if["status"] == "PASS"
+    assert d2_if["stress"] == 0.0
+    assert d2_if["rated"] == pytest.approx(0.2)
+    assert d2_if["derated_limit"] == pytest.approx(0.1)
+
+    d2_pd = find_row(res, "D2", "power")
+    assert d2_pd["status"] == "PASS"
+    assert d2_pd["derated_limit"] == pytest.approx(0.25)
+
+    d2_tj = find_row(res, "D2", "junction_temperature")
+    assert d2_tj["status"] == "PASS"
+    # min(0.8*150=120, 125, 150-40=110) = 110
+    assert d2_tj["derated_limit"] == pytest.approx(110.0)
+    assert d2_tj["rated"] == pytest.approx(150.0)
+    assert d2_tj["stress"] == pytest.approx(40.0, abs=1e-6)
+
+    d2_surge = find_row(res, "D2", "surge_current")
+    assert d2_surge["status"] == "UNCHECKED"
+    assert d2_surge["profile_source"]["document"] == "NASA/TP—2003–212242"
+    assert d2_surge["profile_source"]["reason"]
+
+    # 2. relay T×R×L 限值与 operating 覆盖
+    k1_cc = find_row(res, "K1", "contact_current")
+    assert k1_cc["status"] == "PASS"
+    assert k1_cc["factor_t"] == pytest.approx(0.85)
+    assert k1_cc["factor_r"] == pytest.approx(0.85)
+    assert k1_cc["factor_l"] == pytest.approx(0.8)
+    assert k1_cc["factor"] == pytest.approx(0.85 * 0.85 * 0.8)
+    assert k1_cc["derated_limit"] == pytest.approx(10.0 * 0.85 * 0.85 * 0.8)
+    assert k1_cc["worst_vin_v"] is None
+    assert k1_cc["stress_source"] == "spec operating：测试用示例值（3A 阻性负载）"
+    assert k1_cc["profile_source"]["reason_t"]
+    assert k1_cc["profile_source"]["reason_r"]
+    assert k1_cc["profile_source"]["reason_l"]
+
+    k1_cv = find_row(res, "K1", "contact_voltage")
+    assert k1_cv["status"] == "PASS"
+    assert k1_cv["stress"] == pytest.approx(24.0)
+    assert k1_cv["derated_limit"] == pytest.approx(30.0)
+    assert k1_cv["worst_vin_v"] is None
+    assert k1_cv["stress_source"] == "spec operating：测试用示例值（24V DC 负载）"
+    assert k1_cv["profile_source"]["reason"]
+
+    k1_coil = find_row(res, "K1", "coil_voltage")
+    assert k1_coil["status"] == "PASS"
+    assert k1_coil["stress"] == pytest.approx(5.25)
+    assert k1_coil["derated_limit"] == pytest.approx(6.5)
+    assert k1_coil["worst_vin_v"] == pytest.approx(5.25)
+    assert k1_coil["stress_source"] == l3._STRESS_SOURCE
+
+    # 3. connector operating 覆盖（隔离侧网络不在 L2 nodes 中不报错）
+    j2_v = find_row(res, "J2", "voltage")
+    assert j2_v["status"] == "PASS"
+    assert j2_v["stress"] == pytest.approx(24.0)
+    assert j2_v["worst_vin_v"] is None
+    assert j2_v["stress_source"] == "spec operating：测试用示例值（24V DC 负载）"
+
+    j2_i = find_row(res, "J2", "current")
+    assert j2_i["status"] == "PASS"
+    assert j2_i["stress"] == pytest.approx(3.0)
+    assert j2_i["worst_vin_v"] is None
+    assert j2_i["stress_source"] == "spec operating：测试用示例值（3A 阻性负载）"
+
+    j2_t = find_row(res, "J2", "temperature")
+    assert j2_t["status"] == "PASS"
+    assert j2_t["stress"] == pytest.approx(40.0)
+    assert j2_t["worst_vin_v"] == pytest.approx(4.75)
+
+
+def test_l3_diode_missing_thermal_is_unchecked_and_gray_over_rated(tmp_path: Path):
+    """diode 缺热参数记未检；超降额与超额定正确判定并含倍数。"""
+    enet, spec, l2_res = _make_relay_board_fixture()
+    del spec["l3"]["parts"]["D2"]["ratings"]["tj_max_c"]
+    del spec["l3"]["parts"]["D2"]["ratings"]["theta_ja_c_per_w"]
+    # 反向电压 80V：超过 0.70×100=70V 降额限但未超 100V 额定 -> GRAY
+    l2_res.details["points"][-1]["op"]["elements"]["D2"]["v"] = -80.0
+    spec_path = _write_spec_doc(tmp_path, spec)
+
+    res = l3.run(json.dumps(enet, ensure_ascii=False), spec_path, l2_res)
+    assert res.status == "WARN"
+    assert any("D2 结温未检" in c for c in res.conditionals)
+    assert any(
+        u["designator"] == "D2" and u["item"] == "junction_temperature"
+        for u in res.details["unchecked"]
+    )
+    d2_vr = find_row(res, "D2", "reverse_voltage")
+    assert d2_vr["status"] == "GRAY"
+    assert any(
+        "D2" in c and "reverse_voltage" in c and "是降额限的 1.1 倍" in c and "额定应力比 0.80" in c
+        for c in res.conditionals
+    )
+
+
+def test_l3_relay_gray_zone_ratio_and_negative_coil_v_abs(tmp_path: Path):
+    """relay 触点电流超 T×R×L 降额限但未超额定时判 GRAY 且写出倍数；线圈电压取绝对值。"""
+    enet, spec, l2_res = _make_relay_board_fixture()
+    # rated=10, derated=5.78, stress=7.0 -> ratio=1.211 (1.2 倍), rated ratio=0.70
+    spec["l3"]["parts"]["K1"]["operating"]["contact_current_a"]["value"] = 7.0
+    # 线圈电压反号 -5.25V 应取绝对值 5.25V
+    for pt in l2_res.details["points"]:
+        pt["op"]["elements"]["K1"]["v"] = -pt["op"]["elements"]["K1"]["v"]
+    spec_path = _write_spec_doc(tmp_path, spec)
+
+    res = l3.run(json.dumps(enet, ensure_ascii=False), spec_path, l2_res)
+    assert res.status == "WARN"
+    k1_cc = find_row(res, "K1", "contact_current")
+    assert k1_cc["status"] == "GRAY"
+    assert any(
+        "K1" in c
+        and "contact_current" in c
+        and "是降额限的 1.2 倍" in c
+        and "额定应力比 0.70" in c
+        for c in res.conditionals
+    )
+    k1_coil = find_row(res, "K1", "coil_voltage")
+    assert k1_coil["stress"] == pytest.approx(5.25)
+    assert k1_coil["status"] == "PASS"
+
+
+@pytest.mark.parametrize(
+    ("case", "expected_substr"),
+    [
+        ("relay_missing_operating", "operating.contact_current_a"),
+        ("relay_missing_contact_voltage", "operating.contact_voltage_v"),
+        ("relay_negative_operating", "有限非负数"),
+        ("relay_empty_operating_source", "非空字符串"),
+        ("relay_missing_in_l2", "relay_coil"),
+        ("relay_wrong_l2_kind", "relay_coil"),
+        ("connector_without_operating_missing_l2_net", "不在 L2 工作点 nodes 中"),
+    ],
+)
+def test_l3_relay_and_operating_errors(
+    tmp_path: Path, case: str, expected_substr: str
+):
+    enet, spec, l2_res = _make_relay_board_fixture()
+    if case == "relay_missing_operating":
+        del spec["l3"]["parts"]["K1"]["operating"]
+    elif case == "relay_missing_contact_voltage":
+        del spec["l3"]["parts"]["K1"]["operating"]["contact_voltage_v"]
+    elif case == "relay_negative_operating":
+        spec["l3"]["parts"]["K1"]["operating"]["contact_current_a"]["value"] = -1
+    elif case == "relay_empty_operating_source":
+        spec["l3"]["parts"]["K1"]["operating"]["contact_current_a"]["source"] = "  "
+    elif case == "relay_missing_in_l2":
+        for pt in l2_res.details["points"]:
+            del pt["op"]["elements"]["K1"]
+    elif case == "relay_wrong_l2_kind":
+        for pt in l2_res.details["points"]:
+            pt["op"]["elements"]["K1"]["kind"] = "R"
+    elif case == "connector_without_operating_missing_l2_net":
+        del spec["l3"]["parts"]["J2"]["operating"]
+
+    spec_path = _write_spec_doc(tmp_path, spec, name=f"{case}.yaml")
+    res = l3.run(json.dumps(enet, ensure_ascii=False), spec_path, l2_res)
+
+    assert res.status == "ERROR"
+    assert res.reasons
+    assert all(r.startswith("[L3] ") for r in res.reasons)
+    assert any(expected_substr in r for r in res.reasons)
+
+
+def test_l3_connector_partial_operating_and_diode_if_missing_error(tmp_path: Path):
+    """连接器仅给 operating.voltage_v 时电流回落现有逻辑；diode.junction_temperature.if_missing=error 时缺热参数报 ERROR。"""
+    enet, spec, l2_res = _make_relay_board_fixture()
+    # J2 仅提供 voltage_v，不提供 current_a -> 电压走 operating、电流按现有逻辑记未检，且不报 L2 nodes 缺失
+    del spec["l3"]["parts"]["J2"]["operating"]["current_a"]
+    spec_path = _write_spec_doc(tmp_path, spec, name="partial_op.yaml")
+    res = l3.run(json.dumps(enet, ensure_ascii=False), spec_path, l2_res)
+    assert res.status == "WARN"
+    j2_v = find_row(res, "J2", "voltage")
+    assert j2_v["worst_vin_v"] is None
+    assert j2_v["stress_source"] == "spec operating：测试用示例值（24V DC 负载）"
+    assert any(
+        u["designator"] == "J2" and u["item"] == "current"
+        for u in res.details["unchecked"]
+    )
+
+    # profile diode.junction_temperature.if_missing=error 且缺 tj_max_c -> ERROR
+    prof_doc = yaml.safe_load(l3.profile_path("desktop").read_text(encoding="utf-8"))
+    prof_doc["diode"]["junction_temperature"]["if_missing"] = "error"
+    custom_prof = tmp_path / "prof_err.yaml"
+    custom_prof.write_text(
+        yaml.safe_dump(prof_doc, allow_unicode=True, sort_keys=False), encoding="utf-8"
+    )
+    del spec["l3"]["parts"]["D2"]["ratings"]["tj_max_c"]
+    spec_path2 = _write_spec_doc(tmp_path, spec, name="missing_tj.yaml")
+    res_err = l3.run(
+        json.dumps(enet, ensure_ascii=False), spec_path2, l2_res, profile_path=custom_prof
+    )
+    assert res_err.status == "ERROR"
+    assert any("tj_max_c" in r for r in res_err.reasons)
+
+    # profile relay.contact_current 缺 reason_t -> profile 校验报 ERROR
+    prof_bad = yaml.safe_load(l3.profile_path("desktop").read_text(encoding="utf-8"))
+    prof_bad["relay"]["contact_current"]["reason_t"] = "  "
+    bad_prof_path = tmp_path / "prof_bad_relay.yaml"
+    bad_prof_path.write_text(
+        yaml.safe_dump(prof_bad, allow_unicode=True, sort_keys=False), encoding="utf-8"
+    )
+    res_bad_prof = l3.run(
+        json.dumps(enet, ensure_ascii=False), spec_path, l2_res, profile_path=bad_prof_path
+    )
+    assert res_bad_prof.status == "ERROR"
+    assert any("relay.contact_current.reason_t" in r for r in res_bad_prof.reasons)

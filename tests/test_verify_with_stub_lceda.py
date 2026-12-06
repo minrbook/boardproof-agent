@@ -387,14 +387,24 @@ def parse_cli_verify_output(output: str) -> tuple[str, dict[str, list[str]], Pat
     valid_titles = {title for title, _ in CLI_SECTIONS}
     sections: dict[str, list[str]] = {}
     current_title: str | None = None
+    skipping_warn_items = False
     for line in lines[1:-1]:
         if line == "L7：非必需，未运行":
             # 展示行，不属于四段列表，也不写入 not_run
+            skipping_warn_items = False
+            continue
+        if line == "超限预警项（实际值 / 门限 / 倍数）：":
+            skipping_warn_items = True
+            current_title = None
             continue
         if line in valid_titles:
+            skipping_warn_items = False
             assert line not in sections
             current_title = line
             sections[current_title] = []
+        elif skipping_warn_items:
+            assert line.startswith("- ")
+            continue
         else:
             assert current_title is not None
             assert line.startswith("- ")

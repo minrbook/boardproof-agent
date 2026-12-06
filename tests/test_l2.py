@@ -569,3 +569,237 @@ def test_l2_enet_errors_non_empty_is_error(tmp_path: Path):
     assert res.status == "ERROR"
     assert res.reasons
     assert any("导出网表超时" in r for r in res.reasons)
+
+
+def _make_relay_enet() -> dict[str, Any]:
+    """含 5V 供电端口 J1、继电器 K1（1/2 线圈、3/4/5 触点隔离侧）、续流二极管 D1 与隔离侧负载连接器 J2。"""
+    return {
+        "version": "2.0.0",
+        "components": {
+            "gge1": {
+                "props": {"Designator": "J1"},
+                "pinInfoMap": {
+                    "1": {"name": "1", "number": "1", "net": "5V"},
+                    "2": {"name": "2", "number": "2", "net": "GND"},
+                },
+            },
+            "gge2": {
+                "props": {"Designator": "K1"},
+                "pinInfoMap": {
+                    "1": {"name": "COIL+", "number": "1", "net": "5V"},
+                    "2": {"name": "COIL-", "number": "2", "net": "GND"},
+                    "3": {"name": "COM", "number": "3", "net": "HV_COM"},
+                    "4": {"name": "NO", "number": "4", "net": "HV_NO"},
+                    "5": {"name": "NC", "number": "5", "net": "HV_NC"},
+                },
+            },
+            "gge3": {
+                "props": {"Designator": "D1"},
+                "pinInfoMap": {
+                    "1": {"name": "A", "number": "1", "net": "GND"},
+                    "2": {"name": "K", "number": "2", "net": "5V"},
+                },
+            },
+            "gge4": {
+                "props": {"Designator": "J2"},
+                "pinInfoMap": {
+                    "1": {"name": "1", "number": "1", "net": "HV_COM"},
+                    "2": {"name": "2", "number": "2", "net": "HV_NO"},
+                },
+            },
+        },
+    }
+
+
+def _make_relay_spec_dict() -> dict[str, Any]:
+    return {
+        "schema_version": 1,
+        "l2": {
+            "supply": {
+                "net": "5V",
+                "ground_net": "GND",
+                "vin_points_v": [4.75, 5.0, 5.25],
+            },
+            "tran": {"step_s": 1.0e-6, "stop_s": 1.0e-3},
+            "ngspice_timeout_s": 60,
+            "assertions": [
+                {
+                    "id": "V_5V",
+                    "net": "5V",
+                    "nominal_v": 5.0,
+                    "tolerance_pct": 10,
+                    "source": "测试用示例值",
+                }
+            ],
+            "models": {
+                "J1": {"kind": "port", "note": "5V 输入端口"},
+                "J2": {"kind": "port", "note": "隔离负载端口，不参与 L2 仿真"},
+                "D1": {
+                    "kind": "diode_vf",
+                    "pins": {"anode": "1", "cathode": "2"},
+                    "vf_v": 0.7,
+                    "at_current_a": 0.01,
+                    "n": 1.5,
+                    "generic": True,
+                    "note": "续流二极管反偏",
+                },
+                "K1": {
+                    "kind": "relay_coil",
+                    "pins": {"coil_a": "1", "coil_b": "2"},
+                    "coil_resistance_ohm": 125,
+                    "source": {"document": "测试用示例值", "value": "125Ω"},
+                    "note": "继电器线圈按电阻建模，触点不参与仿真",
+                },
+            },
+        },
+    }
+
+
+def test_l2_relay_coil_netlist_op_and_contact_nets_excluded(tmp_path: Path):
+    """relay_coil 应输出线圈电阻、记录 op_elements 与 model_records，且触点网络不进入 L2 nodes 不报错。"""
+    spec_path = _write_spec(tmp_path, _make_relay_spec_dict())
+    res = l2.run(json.dumps(_make_relay_enet(), ensure_ascii=False), spec_path)
+
+    assert res.status == "PASS"
+    assert res.reasons == []
+    netlist = res.details["netlist"]
+    assert isinstance(netlist, str)
+    assert "RK1_COIL n_5v 0 125" in netlist
+    # 触点网络未连接任何被建模元件，不应出现在 node_map 与网表中
+    assert set(res.details["node_map"].keys()) == {"5V", "GND"}
+    for contact_net in ("HV_COM", "HV_NO", "HV_NC"):
+        assert contact_net not in res.details["node_map"]
+        assert contact_net.lower() not in netlist.lower()
+
+    models_by_desig = {m["designator"]: m for m in res.details["models"]}
+    k1_model = models_by_desig["K1"]
+    assert k1_model["kind"] == "relay_coil"
+    assert k1_model["params"] == {
+        "pins": {"coil_a": ["1"], "coil_b": ["2"]},
+        "coil_resistance_ohm": 125.0,
+    }
+    assert k1_model["source"] == {"document": "测试用示例值", "value": "125Ω"}
+    assert k1_model["note"] == "继电器线圈按电阻建模，触点不参与仿真"
+
+    for pt in res.details["points"]:
+        vin = pt["vin_v"]
+        assert set(pt["op"]["nodes"].keys()) == {"5V", "GND"}
+        k1_op = pt["op"]["elements"]["K1"]
+        assert k1_op["kind"] == "relay_coil"
+        assert k1_op["v"] == pytest.approx(vin, abs=1e-6)
+        assert k1_op["i"] == pytest.approx(vin / 125.0, rel=1e-6)
+        assert k1_op["p"] == pytest.approx(vin * vin / 125.0, rel=1e-6)
+
+
+def test_l2_relay_coil_string_source_accepted(tmp_path: Path):
+    """relay_coil 的 source 允许为非空字符串。"""
+    spec = _make_relay_spec_dict()
+    spec["l2"]["models"]["K1"]["source"] = "测试用示例值：线圈标称 125Ω"
+    spec_path = _write_spec(tmp_path, spec)
+
+    res = l2.run(json.dumps(_make_relay_enet(), ensure_ascii=False), spec_path)
+    assert res.status == "PASS"
+    models_by_desig = {m["designator"]: m for m in res.details["models"]}
+    assert models_by_desig["K1"]["source"] == "测试用示例值：线圈标称 125Ω"
+
+
+def test_l2_relay_coil_current_assertion_rejected(tmp_path: Path):
+    """电流断言仍仅支持 diode_vf，不得扩展到 relay_coil。"""
+    spec = _make_relay_spec_dict()
+    spec["l2"]["assertions"].append(
+        {
+            "id": "I_K1",
+            "element": "K1",
+            "nominal_a": 0.04,
+            "tolerance_pct": 10,
+        }
+    )
+    spec_path = _write_spec(tmp_path, spec)
+
+    res = l2.run(json.dumps(_make_relay_enet(), ensure_ascii=False), spec_path)
+    assert res.status == "ERROR"
+    assert any("K1" in r and "diode_vf" in r for r in res.reasons)
+
+
+@pytest.mark.parametrize(
+    ("mut_name", "expected_substr"),
+    [
+        ("missing_pins", "pins"),
+        ("missing_coil_a", "pins.coil_a"),
+        ("missing_pin_in_enet", "不存在或未连接网络"),
+        ("missing_resistance", "coil_resistance_ohm"),
+        ("zero_resistance", "coil_resistance_ohm"),
+        ("neg_resistance", "coil_resistance_ohm"),
+        ("missing_source", "source"),
+        ("empty_str_source", "source"),
+        ("empty_dict_source", "source"),
+    ],
+)
+def test_l2_relay_coil_validation_errors(
+    tmp_path: Path, mut_name: str, expected_substr: str
+):
+    spec = _make_relay_spec_dict()
+    k1 = spec["l2"]["models"]["K1"]
+    if mut_name == "missing_pins":
+        del k1["pins"]
+    elif mut_name == "missing_coil_a":
+        del k1["pins"]["coil_a"]
+    elif mut_name == "missing_pin_in_enet":
+        k1["pins"]["coil_b"] = "99"
+    elif mut_name == "missing_resistance":
+        del k1["coil_resistance_ohm"]
+    elif mut_name == "zero_resistance":
+        k1["coil_resistance_ohm"] = 0
+    elif mut_name == "neg_resistance":
+        k1["coil_resistance_ohm"] = -125
+    elif mut_name == "missing_source":
+        del k1["source"]
+    elif mut_name == "empty_str_source":
+        k1["source"] = "   "
+    elif mut_name == "empty_dict_source":
+        k1["source"] = {}
+
+    spec_path = _write_spec(tmp_path, spec)
+    res = l2.run(json.dumps(_make_relay_enet(), ensure_ascii=False), spec_path)
+
+    assert res.status == "ERROR"
+    assert res.reasons
+    assert all(r.startswith("[L2] ") for r in res.reasons)
+    assert any(expected_substr in r for r in res.reasons)
+
+
+def test_l2_relay_contact_net_with_modeled_element_appears_and_unmodeled_assertion_errors(
+    tmp_path: Path,
+):
+    """触点网络若接有其他被建模元件则进入 L2 nodes；电压断言引用未建模触点网络应报 ERROR。"""
+    # 1. 电压断言引用未建模的触点网络 HV_NO -> ERROR
+    spec_bad = _make_relay_spec_dict()
+    spec_bad["l2"]["assertions"].append(
+        {"id": "V_HV", "net": "HV_NO", "nominal_v": 24.0, "tolerance_pct": 10}
+    )
+    res_bad = l2.run(
+        json.dumps(_make_relay_enet(), ensure_ascii=False),
+        _write_spec(tmp_path, spec_bad),
+    )
+    assert res_bad.status == "ERROR"
+    assert any("HV_NO" in r for r in res_bad.reasons)
+
+    # 2. 若触点网络 HV_COM 接有被建模电阻 R_TEST 到 GND，则 HV_COM 正常进入 nodes
+    enet_shared = _make_relay_enet()
+    enet_shared["components"]["gge_r"] = {
+        "props": {"Designator": "R2", "Value": "10kΩ"},
+        "pinInfoMap": {
+            "1": {"name": "1", "number": "1", "net": "HV_COM"},
+            "2": {"name": "2", "number": "2", "net": "GND"},
+        },
+    }
+    res_ok = l2.run(
+        json.dumps(enet_shared, ensure_ascii=False),
+        _write_spec(tmp_path, _make_relay_spec_dict()),
+    )
+    assert res_ok.status == "PASS"
+    assert "HV_COM" in res_ok.details["node_map"]
+    assert "HV_NO" not in res_ok.details["node_map"]
+    for pt in res_ok.details["points"]:
+        assert "HV_COM" in pt["op"]["nodes"]
+        assert "HV_NO" not in pt["op"]["nodes"]

@@ -176,6 +176,84 @@ connector:
       pdf_page: 100
       section_page: "Page 54 of 54"
 
+diode:
+  note: "H：信号/开关二极管（如续流二极管）按 Section S1 Table 4 General Purpose/Rectifier/Switching 行取值"
+  forward_current:
+    factor: 0.50
+    source:
+      document: "NASA/TP—2003–212242"
+      table: "Section S1 Table 4 DIODE DERATING REQUIREMENTS，General Purpose/Rectifier/Switching/Pin/Schottky/Thyristors 行 Forward Current"
+      pdf_page: 270
+      section_page: "Page 12 of 13"
+    reason: "续流二极管属 Switching 类，按该行 Forward Current 0.50"
+  reverse_voltage:
+    factor: 0.70
+    source:
+      document: "NASA/TP—2003–212242"
+      table: "Section S1 Table 4 DIODE DERATING REQUIREMENTS，General Purpose/Rectifier/Switching/Pin/Schottky/Thyristors 行 PIV"
+      pdf_page: 270
+      section_page: "Page 12 of 13"
+    reason: "线圈通电时二极管承受反向电压，按 PIV 0.70"
+  power:
+    factor: 0.50
+    source:
+      document: "NASA/TP—2003–212242"
+      table: "Section S1 Table 4 DIODE DERATING REQUIREMENTS，General Purpose/Rectifier/Switching/Pin/Schottky/Thyristors 行 Power"
+      pdf_page: 270
+      section_page: "Page 12 of 13"
+    reason: "按该行 Power 0.50"
+  junction_temperature:
+    factor: 0.80
+    cap_c: 125
+    below_rated_c: 40
+    if_missing: unchecked
+    source:
+      document: "NASA/TP—2003–212242"
+      table: "Section S1 Table 4 DIODE DERATING REQUIREMENTS，General Purpose/Rectifier/Switching/Pin/Schottky/Thyristors 行 Maximum Junction Temperature 0.80 及注 1「Do not exceed Tj = 125 °C or 40 °C below the manufacturer's maximum rating, whichever is lower」"
+      pdf_page: 270
+      section_page: "Page 12 of 13"
+    reason: "Tj = 环境温度 + Pd×RθJA；限值取 0.80×Tjmax、125°C、Tjmax−40°C 三者最小"
+  surge_current:
+    factor: 0.50
+    check: unchecked
+    source:
+      document: "NASA/TP—2003–212242"
+      table: "Section S1 Table 4 DIODE DERATING REQUIREMENTS，General Purpose/Rectifier/Switching/Pin/Schottky/Thyristors 行 Surge Current"
+      pdf_page: 270
+      section_page: "Page 12 of 13"
+    reason: "续流电流只在线圈断电瞬间出现，L2 只做稳态工作点，不仿真开关瞬态，此项记未检（不默认通过）"
+
+relay:
+  note: "I：电磁继电器按 Section R1 Table 4：Iderated = Irated × T × R × L；注 1 规定线圈电压/电流不降额"
+  contact_current:
+    factor_t: 0.85
+    factor_r: 0.85
+    factor_l: 0.8
+    source:
+      document: "NASA/TP—2003–212242"
+      table: "Section R1 Table 4 RELAY DERATING REQUIREMENTS（Note 1），Make, Break, and/or Carry Load Currents：Iderated = Irated × T × R × L，及 Subtable T/R/L"
+      pdf_page: 230
+      section_page: "Page 15 of 15"
+    reason_t: "Subtable T：环境温度取 profile 的 40°C，落在 +40 °C to +84 °C 档，系数 0.85"
+    reason_r: "Subtable R：动作频率未知；>10 次/小时与 <1 次/小时两档均为 0.85（1 to 10 次/小时为 0.9），取 0.85 覆盖未知频率"
+    reason_l: "Subtable L：阻性负载持续接通（不属于 0–500ms 短时通断，也不属于不通断的 Carry-only），归 All other load conditions，系数 0.8"
+  contact_voltage:
+    factor: 1.0
+    source:
+      document: "NASA/TP—2003–212242"
+      table: "Section R1 Table 4 RELAY DERATING REQUIREMENTS：表中只对触点电流降额，未规定触点电压降额"
+      pdf_page: 230
+      section_page: "Page 15 of 15"
+    reason: "原文无触点电压降额项，按厂家最大切换电压（直流）检查，系数 1.0"
+  coil_voltage:
+    factor: 1.0
+    source:
+      document: "NASA/TP—2003–212242"
+      table: "Section R1 Table 4 注 1「Do not derate coil voltage or current」"
+      pdf_page: 230
+      section_page: "Page 15 of 15"
+    reason: "原文要求线圈不降额，只检查线圈电压不超过厂家最大允许电压"
+
 # 已知 kind：bom_fill_supplier_part（L1 补立创编号）、sch_erc_fix（L1 原理图 ERC）、
 # pcb_drc_fix（L1 PCB DRC）、circuit_fix（L2 仿真断言）、part_replace_rating（L3 换高额定器件）、
 # pcb_isolation_geometry（L4 隔离几何）、trace_widen（L5 加宽走线）。

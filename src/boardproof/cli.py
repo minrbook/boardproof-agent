@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
+from boardproof import warn_items
 from boardproof.doctor import run_doctor
 from boardproof.l8 import EvidenceBuildError, verify_pack
 from boardproof.verdict_arbiter import Verdict
@@ -43,6 +44,18 @@ def _is_l7_optional_not_run_data(data: dict | None) -> bool:
 def _l7_is_optional_not_run(pack_path: Path | str) -> bool:
     """检查已写出证据包中 L7 是否为非必需且未运行。"""
     return _is_l7_optional_not_run_data(_load_pack_json(pack_path))
+
+
+def _print_warn_items(data: dict | None) -> None:
+    """若证据包存在超门限但判灰区的数值项，打印醒目汇总。"""
+    if not isinstance(data, dict):
+        return
+    items = warn_items.collect(data)
+    if not items:
+        return
+    print("超限预警项（实际值 / 门限 / 倍数）：")
+    for item in items:
+        print(f"- {warn_items.format_line(item)}")
 
 
 def _print_fix_plan(data: dict | None) -> None:
@@ -111,18 +124,22 @@ def main(argv: list[str] | None = None) -> None:
             print("EVIDENCE_BUILD_ERROR")
             print(f"- {exc}")
             raise SystemExit(2) from None
+        pack_data = _load_pack_json(pack_path)
         print(decision.verdict.value)
         for title, items in (
             ("阻断原因：", decision.reasons),
             ("人工 ECO：", decision.human_eco),
             ("灰区项：", decision.conditionals),
-            ("未执行（必需）：", decision.not_run),
         ):
             if items:
                 print(title)
                 for item in items:
                     print(f"- {item}")
-        pack_data = _load_pack_json(pack_path)
+        _print_warn_items(pack_data)
+        if decision.not_run:
+            print("未执行（必需）：")
+            for item in decision.not_run:
+                print(f"- {item}")
         _print_fix_plan(pack_data)
         if _is_l7_optional_not_run_data(pack_data):
             print("L7：非必需，未运行")

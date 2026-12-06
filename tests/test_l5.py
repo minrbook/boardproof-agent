@@ -119,11 +119,15 @@ def test_l5_numerical_single_trace_warn_at_20c(tmp_path: Path):
     assert res.reasons == res.conditionals
     assert len(res.conditionals) == 2
     assert any(
-        "[L5] 网络 PWR 层 1 压降估算" in msg and "超过预警" in msg
+        "[L5] 网络 PWR 层 1 压降估算" in msg
+        and "超过预警门限 1%" in msg
+        and "是门限的 5.8 倍" in msg
         for msg in res.conditionals
     )
     assert any(
-        "[L5] 网络 PWR 层 1 电流密度估算" in msg and "超过预警" in msg
+        "[L5] 网络 PWR 层 1 电流密度估算" in msg
+        and "超过预警门限 20 A/mm²" in msg
+        and "是门限的 16.9 倍" in msg
         for msg in res.conditionals
     )
 
@@ -153,8 +157,51 @@ def test_l5_numerical_single_trace_warn_at_20c(tmp_path: Path):
     assert row["area_mm2"] == pytest.approx(0.00889, rel=1e-9)
     assert row["r_ohm"] == pytest.approx(0.096966, rel=0.01)
     assert row["drop_v"] == pytest.approx(0.29090, rel=0.01)
+    assert row["drop_ratio"] == pytest.approx(row["drop_pct"] / 1.0, rel=1e-9)
     assert row["power_w"] == pytest.approx(0.87270, rel=0.01)
     assert row["j_a_per_mm2"] == pytest.approx(337.46, rel=0.01)
+    assert row["j_ratio"] == pytest.approx(row["j_a_per_mm2"] / 20.0, rel=1e-9)
+
+
+def test_l5_warn_ratio_below_ten_keeps_one_decimal(tmp_path: Path):
+    """倍数小于 10 时同样保留 1 位小数（如 1.3 倍）。"""
+    spec_path = _write_spec(
+        tmp_path,
+        {
+            "schema_version": 1,
+            "l5": {
+                "copper_thickness_mm": {1: 0.035},
+                "nets": [
+                    {
+                        "net": "HV_COM",
+                        "current_a": 3.0,
+                        "nominal_v": 24.0,
+                        "basis": "测试用示例值：24V/3A 走线",
+                    }
+                ],
+            },
+        },
+    )
+    # 40°C 下 50mm×10mil×0.035mm，drop_v≈0.3138V，24V 对应 drop_pct≈1.31%，drop_ratio≈1.31
+    pcb_geometry = _make_single_trace_pcb(
+        net="HV_COM", layer=1, length_mil=1968.503937, width_mil=10.0
+    )
+
+    res = l5.run(pcb_geometry, spec_path, [])
+    assert res.status == "WARN"
+    row = res.details["rows"][0]
+    assert row["drop_ratio"] == pytest.approx(row["drop_pct"] / 1.0, rel=1e-9)
+    assert row["j_ratio"] == pytest.approx(row["j_a_per_mm2"] / 20.0, rel=1e-9)
+    assert any(
+        "[L5] 网络 HV_COM 层 1 压降估算" in msg
+        and "超过预警门限 1%，是门限的 1.3 倍" in msg
+        for msg in res.conditionals
+    )
+    assert any(
+        "[L5] 网络 HV_COM 层 1 电流密度估算 337.46 A/mm² 超过预警门限 20 A/mm²，是门限的 16.9 倍"
+        == msg
+        for msg in res.conditionals
+    )
 
 
 def test_l5_temperature_scaling_20c_to_40c(tmp_path: Path):

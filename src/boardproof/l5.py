@@ -560,17 +560,21 @@ def run(
             drop_pct = (drop_v / nominal_v) * 100.0
             power_w = current_a * current_a * r_ohm
             j_a_per_mm2 = current_a / area_mm2
+            drop_ratio = drop_pct / max_drop_pct
+            j_ratio = j_a_per_mm2 / max_current_density
 
             row_warns: list[str] = []
             if drop_pct > max_drop_pct:
                 row_warns.append(
                     f"[L5] 网络 {net_name} 层 {layer} 压降估算 "
-                    f"{drop_v:.4f}V（{drop_pct:.2f}%）超过预警 {max_drop_pct:g}%"
+                    f"{drop_v:.4f}V（{drop_pct:.2f}%）超过预警门限 {max_drop_pct:g}%，"
+                    f"是门限的 {drop_ratio:.1f} 倍"
                 )
             if j_a_per_mm2 > max_current_density:
                 row_warns.append(
                     f"[L5] 网络 {net_name} 层 {layer} 电流密度估算 "
-                    f"{j_a_per_mm2:.2f} A/mm² 超过预警 {max_current_density:g} A/mm²"
+                    f"{j_a_per_mm2:.2f} A/mm² 超过预警门限 {max_current_density:g} A/mm²，"
+                    f"是门限的 {j_ratio:.1f} 倍"
                 )
 
             row_status: Literal["PASS", "WARN"] = "WARN" if row_warns else "PASS"
@@ -591,8 +595,10 @@ def run(
                     "r_ohm": r_ohm,
                     "drop_v": drop_v,
                     "drop_pct": drop_pct,
+                    "drop_ratio": drop_ratio,
                     "power_w": power_w,
                     "j_a_per_mm2": j_a_per_mm2,
+                    "j_ratio": j_ratio,
                     "status": row_status,
                 }
             )
