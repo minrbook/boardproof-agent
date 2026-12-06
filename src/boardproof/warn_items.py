@@ -5,6 +5,8 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from boardproof.layers import format_layer, is_layer_id
+
 
 def _as_finite_float(value: Any) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -119,11 +121,10 @@ def collect(pack: dict[str, Any]) -> list[dict[str, Any]]:
             if (
                 not isinstance(net, str)
                 or not net
-                or layer_num is None
-                or isinstance(layer_num, bool)
+                or not is_layer_id(layer_num)
             ):
                 continue
-            target = f"网络 {net} 层 {layer_num}"
+            target = f"网络 {net} {format_layer(layer_num)}"
 
             j_val = _as_finite_float(row.get("j_a_per_mm2"))
             if j_val is not None and max_j is not None and max_j > 0.0 and j_val > max_j:

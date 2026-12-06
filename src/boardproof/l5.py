@@ -9,6 +9,7 @@ from typing import Any, Literal
 import yaml
 
 from boardproof import l3
+from boardproof.layers import COPPER_LAYERS, format_layer, is_layer_id
 
 MIL_TO_MM: float = 0.0254
 
@@ -20,9 +21,6 @@ COPPER_CONSTANTS_SOURCE: str = (
     "NBS Handbook 100《Copper Wire Tables》(1966)，"
     "https://nvlpubs.nist.gov/nistpubs/Legacy/hb/nbshandbook100.pdf"
 )
-
-# 铜层编号：1 顶层、2 底层、15–46 内层；11 为板框层（非铜）
-COPPER_LAYERS: frozenset[int] = frozenset({1, 2, *range(15, 47)})
 
 # 暂不支持的铜层图元字段
 UNSUPPORTED_PRIMITIVE_KEYS: tuple[str, ...] = (
@@ -46,10 +44,6 @@ class L5Result:
     reasons: list[str]
     conditionals: list[str]
     details: dict[str, Any]
-
-
-def _is_strict_int(value: Any) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def _is_finite_number(value: Any) -> bool:
@@ -171,14 +165,14 @@ def _parse_spec(
         errors.append("[L5] spec.l5 缺少或非法的 copper_thickness_mm 映射")
     else:
         for layer_key, thickness_val in raw_thickness.items():
-            if not _is_strict_int(layer_key) or layer_key <= 0:
+            if not is_layer_id(layer_key):
                 errors.append(
                     f"[L5] spec.l5.copper_thickness_mm 层号键必须为正整数：{layer_key!r}"
                 )
                 continue
             if not _is_finite_positive(thickness_val):
                 errors.append(
-                    f"[L5] spec.l5.copper_thickness_mm 层 {layer_key} 铜厚必须为有限正数："
+                    f"[L5] spec.l5.copper_thickness_mm {format_layer(layer_key)} 铜厚必须为有限正数："
                     f"{thickness_val!r}"
                 )
                 continue
@@ -423,7 +417,7 @@ def run(
             if not isinstance(prim_net, str) or prim_net not in target_net_set:
                 continue
             layer = item.get("layer")
-            if not _is_strict_int(layer):
+            if not is_layer_id(layer):
                 key_sig = (prim_net, None, prim_key)
                 if key_sig not in reported_unsupported:
                     reported_unsupported.add(key_sig)
@@ -455,7 +449,7 @@ def run(
             continue
 
         layer = line.get("layer")
-        if not _is_strict_int(layer):
+        if not is_layer_id(layer):
             errors.append(
                 f"[L5] 网络「{line_net}」的走线 lines[{idx}] 层号非法：{layer!r}"
             )
@@ -475,12 +469,12 @@ def run(
             and _is_finite_number(end_y)
         ):
             errors.append(
-                f"[L5] 网络「{line_net}」层 {layer} 走线 lines[{idx}] 端点坐标非法"
+                f"[L5] 网络「{line_net}」{format_layer(layer)} 走线 lines[{idx}] 端点坐标非法"
             )
             continue
         if not _is_finite_positive(line_width):
             errors.append(
-                f"[L5] 网络「{line_net}」层 {layer} 走线 lines[{idx}] 线宽非法：{line_width!r}"
+                f"[L5] 网络「{line_net}」{format_layer(layer)} 走线 lines[{idx}] 线宽非法：{line_width!r}"
             )
             continue
 
@@ -511,7 +505,7 @@ def run(
         for layer in sorted(layer_map):
             if layer not in copper_thickness_mm:
                 errors.append(
-                    f"[L5] 网络「{net_name}」走线所在层 {layer} 未在 spec.l5.copper_thickness_mm 中配置铜厚"
+                    f"[L5] 网络「{net_name}」走线所在{format_layer(layer)}未在 spec.l5.copper_thickness_mm 中配置铜厚"
                 )
 
     if errors:
@@ -566,13 +560,13 @@ def run(
             row_warns: list[str] = []
             if drop_pct > max_drop_pct:
                 row_warns.append(
-                    f"[L5] 网络 {net_name} 层 {layer} 压降估算 "
+                    f"[L5] 网络 {net_name} {format_layer(layer)} 压降估算 "
                     f"{drop_v:.4f}V（{drop_pct:.2f}%）超过预警门限 {max_drop_pct:g}%，"
                     f"是门限的 {drop_ratio:.1f} 倍"
                 )
             if j_a_per_mm2 > max_current_density:
                 row_warns.append(
-                    f"[L5] 网络 {net_name} 层 {layer} 电流密度估算 "
+                    f"[L5] 网络 {net_name} {format_layer(layer)} 电流密度估算 "
                     f"{j_a_per_mm2:.2f} A/mm² 超过预警门限 {max_current_density:g} A/mm²，"
                     f"是门限的 {j_ratio:.1f} 倍"
                 )

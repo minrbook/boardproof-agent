@@ -15,16 +15,19 @@ from shapely.ops import nearest_points, unary_union
 from shapely.prepared import prep
 import yaml
 
-MIL_TO_MM = 0.0254
-BOARD_OUTLINE_LAYER = 11
-TOP_COPPER_LAYER = 1
-BOTTOM_COPPER_LAYER = 2
-MULTI_COPPER_LAYER = 12
-INNER_COPPER_LAYERS: frozenset[int] = frozenset(range(15, 47))
-SURFACE_COPPER_LAYERS: frozenset[int] = frozenset(
-    {TOP_COPPER_LAYER, BOTTOM_COPPER_LAYER, MULTI_COPPER_LAYER}
+from boardproof.layers import (
+    ALL_COPPER_LAYERS,
+    BOARD_OUTLINE_LAYER,
+    BOTTOM_COPPER_LAYER,
+    INNER_COPPER_LAYERS,
+    MULTI_COPPER_LAYER,
+    SURFACE_COPPER_LAYERS,
+    TOP_COPPER_LAYER,
+    format_layer,
+    is_layer_id,
 )
-ALL_COPPER_LAYERS: frozenset[int] = SURFACE_COPPER_LAYERS | INNER_COPPER_LAYERS
+
+MIL_TO_MM = 0.0254
 
 _SURFACE_COVER_TOL_MM = 1e-9
 _VISIBILITY_OFFSET_MM = 1e-3
@@ -78,10 +81,6 @@ def _is_finite_number(value: Any) -> bool:
 
 def _is_positive_finite(value: Any) -> bool:
     return _is_finite_number(value) and float(value) > 0.0
-
-
-def _is_int_layer(value: Any) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def _round_pt(xy: tuple[float, float]) -> list[float]:
@@ -381,8 +380,8 @@ def _build_pad_geometry(
 ) -> tuple[BaseGeometry | None, list[int], str | None, str | None]:
     """构造焊盘几何（mm），返回 (几何对象, 所在铜层列表, 网络名, 错误文本)。"""
     layer = pad.get("layer")
-    if not _is_int_layer(layer):
-        return None, [], None, f"[L4] PCB「{pcb_name}」焊盘[{idx}]缺少有效整数 layer"
+    if not is_layer_id(layer):
+        return None, [], None, f"[L4] PCB「{pcb_name}」焊盘[{idx}]缺少有效正整数 layer"
 
     if layer in INNER_COPPER_LAYERS:
         unsupported["内层焊盘"] = unsupported.get("内层焊盘", 0) + 1
@@ -519,8 +518,8 @@ def _build_line_geometry(
 ) -> tuple[BaseGeometry | None, list[int], str | None, str | None]:
     """构造走线几何（mm），返回 (几何对象, 所在铜层列表, 网络名, 错误文本)。"""
     layer = line.get("layer")
-    if not _is_int_layer(layer):
-        return None, [], None, f"[L4] PCB「{pcb_name}」走线[{idx}]缺少有效整数 layer"
+    if not is_layer_id(layer):
+        return None, [], None, f"[L4] PCB「{pcb_name}」走线[{idx}]缺少有效正整数 layer"
 
     if layer in INNER_COPPER_LAYERS:
         unsupported["内层走线"] = unsupported.get("内层走线", 0) + 1
@@ -583,12 +582,12 @@ def _build_via_geometry(
     for layer_key in ("layer", "startLayer", "endLayer"):
         if layer_key in via and via[layer_key] is not None:
             lval = via[layer_key]
-            if not _is_int_layer(lval):
+            if not is_layer_id(lval):
                 return (
                     None,
                     [],
                     None,
-                    f"[L4] PCB「{pcb_name}」过孔[{idx}]的 {layer_key} 不是有效整数",
+                    f"[L4] PCB「{pcb_name}」过孔[{idx}]的 {layer_key} 不是有效正整数",
                 )
             if lval in INNER_COPPER_LAYERS:
                 unsupported["内层过孔"] = unsupported.get("内层过孔", 0) + 1
@@ -876,9 +875,9 @@ def run(
                     errors.append(f"[L4] PCB「{pcb_name}」{label}[{idx}] 不是有效对象")
                     continue
                 layer = item.get("layer")
-                if not _is_int_layer(layer):
+                if not is_layer_id(layer):
                     errors.append(
-                        f"[L4] PCB「{pcb_name}」{label}[{idx}] 缺少有效整数 layer"
+                        f"[L4] PCB「{pcb_name}」{label}[{idx}] 缺少有效正整数 layer"
                     )
                     continue
                 if layer in ALL_COPPER_LAYERS:
@@ -891,9 +890,9 @@ def run(
                 errors.append(f"[L4] PCB「{pcb_name}」polyline[{idx}] 不是有效对象")
                 continue
             layer = item.get("layer")
-            if not _is_int_layer(layer):
+            if not is_layer_id(layer):
                 errors.append(
-                    f"[L4] PCB「{pcb_name}」polyline[{idx}] 缺少有效整数 layer"
+                    f"[L4] PCB「{pcb_name}」polyline[{idx}] 缺少有效正整数 layer"
                 )
                 continue
             if layer in ALL_COPPER_LAYERS:
@@ -1231,7 +1230,7 @@ def run(
                 f"[L4] 组 {rule.group_a}–{rule.group_b} 电气间隙 "
                 f"{worst_clr_val:.3f} mm 低于 spec 要求 {rule.min_clearance_mm:.3f} mm"
                 f"（网络 {worst_clr_row['net_a']}–{worst_clr_row['net_b']}，"
-                f"层 {worst_clr_row['layer']}，"
+                f"{format_layer(worst_clr_row['layer'])}，"
                 f"坐标 ({p1[0]:.4f},{p1[1]:.4f})->({p2[0]:.4f},{p2[1]:.4f})）"
             )
 
@@ -1248,7 +1247,7 @@ def run(
                 f"[L4] 组 {rule.group_a}–{rule.group_b} 沿面爬电 "
                 f"{worst_crp_val:.3f} mm 低于 spec 要求 {rule.min_creepage_mm:.3f} mm"
                 f"（网络 {worst_crp_row['net_a']}–{worst_crp_row['net_b']}，"
-                f"层 {worst_crp_row['layer']}，"
+                f"{format_layer(worst_crp_row['layer'])}，"
                 f"坐标 ({q1[0]:.4f},{q1[1]:.4f})->({q2[0]:.4f},{q2[1]:.4f})）"
             )
 

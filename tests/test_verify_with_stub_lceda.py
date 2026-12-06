@@ -3,9 +3,11 @@
 
 import base64
 from collections.abc import Sequence
+import copy
 import json
 import os
 from pathlib import Path
+import re
 import stat
 import sys
 from typing import Any
@@ -13,9 +15,10 @@ from typing import Any
 import pytest
 import yaml
 
-from boardproof import l8
+from boardproof import l4, l5, l8
 from boardproof import verify as verify_mod
 from boardproof.cli import main
+from boardproof.layers import is_layer_id
 from boardproof.verdict_arbiter import Decision, Verdict
 from boardproof.verify import (
     EVIDENCE_NOTE,
@@ -1271,3 +1274,538 @@ def test_verify_fix_plan_blocked_keeps_reasons_and_writes_human_eco(
     assert "人工 ECO：" in out
     assert "修复计划（白名单内，由人执行）：" in out
     assert "说明：只出修复计划，不自动修改工程，由人执行修复" in out
+
+
+_EVIDENCE_LAYER_PATH_RE = re.compile(
+    r"^(?:"
+    r"traceability_matrix\[\d+\]\.layer"
+    r"|layers\.L6\.mutants\[\d+\]\.caught_by\[\d+\]\.layer"
+    r"|fix_plan\.(?:planned|human_eco)\[\d+\]\.layer"
+    r")$"
+)
+
+
+def _collect_layer_fields(obj: Any, path: str = "") -> list[tuple[str, Any]]:
+    """递归遍历证据包字典/列表，返回所有键名为 layer 的 (路径, 值) 列表。"""
+    found: list[tuple[str, Any]] = []
+    if isinstance(obj, dict):
+        for key, val in obj.items():
+            sub_path = f"{path}.{key}" if path else str(key)
+            if key == "layer":
+                found.append((sub_path, val))
+            found.extend(_collect_layer_fields(val, sub_path))
+    elif isinstance(obj, list):
+        for idx, item in enumerate(obj):
+            found.extend(_collect_layer_fields(item, f"{path}[{idx}]"))
+    return found
+
+
+def _assert_all_pcb_layer_fields_are_int(
+    pack: dict[str, Any], *, expect_l4_fix_target: bool
+) -> list[str]:
+    """遍历真实证据包：断言除证据层标识（L1..L8）外，所有名为 layer 的字段均为正整数 int。"""
+    all_layer_fields = _collect_layer_fields(pack)
+    pcb_layer_paths: list[str] = []
+    for field_path, val in all_layer_fields:
+        if _EVIDENCE_LAYER_PATH_RE.match(field_path):
+            assert val in {"L1", "L2", "L3", "L4", "L5", "L6", "L7", "L8"}, (
+                f"证据层字段 {field_path} 值非法：{val!r}"
+            )
+            continue
+        assert is_layer_id(val), f"PCB 层号字段 {field_path} 不是正整数 int：{val!r}"
+        pcb_layer_paths.append(field_path)
+
+    assert any(p.startswith("layers.L4.net_pairs[") for p in pcb_layer_paths)
+    assert any(".clearance_worst.layer" in p for p in pcb_layer_paths)
+    assert any(".creepage_worst.layer" in p for p in pcb_layer_paths)
+    assert any(p.startswith("layers.L5.rows[") for p in pcb_layer_paths)
+    assert any(
+        p.startswith("layers.L6.mutants[") and ".evidence.pcbs[" in p
+        for p in pcb_layer_paths
+    )
+    assert any(
+        re.match(r"^fix_plan\.human_eco\[\d+\]\.target\.layer$", p)
+        for p in pcb_layer_paths
+    )
+    if expect_l4_fix_target:
+        assert any(
+            re.match(r"^fix_plan\.human_eco\[\d+\]\.target\.clearance\.layer$", p)
+            for p in pcb_layer_paths
+        )
+        assert any(
+            re.match(r"^fix_plan\.human_eco\[\d+\]\.target\.creepage\.layer$", p)
+            for p in pcb_layer_paths
+        )
+    return pcb_layer_paths
+
+
+def _make_lv_hv_stub_raw_and_spec(
+    *,
+    min_clearance_mm: float = 2.0,
+    min_creepage_mm: float = 2.5,
+) -> tuple[dict[str, Any], str]:
+    """构造 lv/hv 两组隔离板（hv 走线 0.254mm、3A、lv–hv 间距 4.0mm）的完整采集数据与 spec。"""
+    mm_to_mil = 1.0 / 0.0254
+
+    def _pad(cx_mm: float, cy_mm: float, net: str, layer: int = 1) -> dict[str, Any]:
+        return {
+            "primitiveType": "Pad",
+            "layer": layer,
+            "x": cx_mm * mm_to_mil,
+            "y": cy_mm * mm_to_mil,
+            "rotation": 0.0,
+            "pad": ["RECT", 1.0 * mm_to_mil, 1.0 * mm_to_mil, 0],
+            "net": net,
+            "hole": None,
+            "metallization": True,
+            "specialPad": [],
+        }
+
+    def _line(
+        x1_mm: float,
+        y1_mm: float,
+        x2_mm: float,
+        y2_mm: float,
+        width_mm: float,
+        net: str,
+        layer: int = 1,
+    ) -> dict[str, Any]:
+        return {
+            "primitiveType": "Line",
+            "net": net,
+            "layer": layer,
+            "startX": x1_mm * mm_to_mil,
+            "startY": y1_mm * mm_to_mil,
+            "endX": x2_mm * mm_to_mil,
+            "endY": y2_mm * mm_to_mil,
+            "lineWidth": width_mm * mm_to_mil,
+        }
+
+    outline = {
+        "primitiveType": "Polyline",
+        "net": None,
+        "layer": 11,
+        "polygon": {
+            "polygon": [
+                0.0,
+                0.0,
+                "L",
+                0.0,
+                40.0 * mm_to_mil,
+                80.0 * mm_to_mil,
+                40.0 * mm_to_mil,
+                80.0 * mm_to_mil,
+                0.0,
+                0.0,
+                0.0,
+            ]
+        },
+        "lineWidth": 10,
+    }
+
+    pcb_geom = {
+        "name": "PCB1",
+        "uuid": "lv-hv-pcb-uuid",
+        "pads": [
+            # lv 焊盘右边缘 x = 10.5mm；hv 焊盘左边缘 x = 14.5mm -> 边到边最小间隙 4.0mm
+            _pad(10.0, 15.0, "5V", layer=1),
+            _pad(6.0, 20.0, "MID", layer=1),
+            _pad(10.0, 25.0, "GND", layer=1),
+            _pad(15.0, 15.0, "HV_A", layer=1),
+            _pad(15.0, 25.0, "HV_B", layer=1),
+        ],
+        "lines": [
+            _line(5.0, 15.0, 10.0, 15.0, 0.254, "5V", layer=1),
+            _line(2.0, 20.0, 6.0, 20.0, 0.254, "MID", layer=1),
+            _line(5.0, 25.0, 10.0, 25.0, 0.254, "GND", layer=1),
+            # hv 走线宽 0.254mm（10mil）、长 50mm，3A 下触发 L5 WARN
+            _line(15.0, 15.0, 65.0, 15.0, 0.254, "HV_A", layer=1),
+            _line(15.0, 25.0, 65.0, 25.0, 0.254, "HV_B", layer=1),
+        ],
+        "vias": [],
+        "arcs": [],
+        "polylines": [outline],
+        "fills": [],
+        "pours": [],
+        "poureds": [],
+        "regions": [],
+    }
+
+    enet = json.dumps(
+        {
+            "version": "2.0.0",
+            "components": {
+                "gge1": {
+                    "props": {"Designator": "J1", "Supplier Part": "C492401"},
+                    "pinInfoMap": {
+                        "1": {"name": "1", "number": "1", "net": "5V"},
+                        "2": {"name": "2", "number": "2", "net": "GND"},
+                    },
+                },
+                "gge2": {
+                    "props": {
+                        "Designator": "R1",
+                        "Value": "1kΩ",
+                        "Power(Watts)": "100mW",
+                        "Supplier Part": "C21190",
+                    },
+                    "pinInfoMap": {
+                        "1": {"name": "1", "number": "1", "net": "5V"},
+                        "2": {"name": "2", "number": "2", "net": "MID"},
+                    },
+                },
+                "gge3": {
+                    "props": {
+                        "Designator": "R2",
+                        "Value": "1kΩ",
+                        "Power(Watts)": "100mW",
+                        "Supplier Part": "C21190",
+                    },
+                    "pinInfoMap": {
+                        "1": {"name": "1", "number": "1", "net": "MID"},
+                        "2": {"name": "2", "number": "2", "net": "GND"},
+                    },
+                },
+                "gge4": {
+                    "props": {"Designator": "J2", "Supplier Part": "C474881"},
+                    "pinInfoMap": {
+                        "1": {"name": "1", "number": "1", "net": "HV_A"},
+                        "2": {"name": "2", "number": "2", "net": "HV_B"},
+                    },
+                },
+            },
+        },
+        ensure_ascii=False,
+    )
+
+    bom_b64 = make_bom_b64(
+        rows=(
+            ("1", "J1", "1", "HDR-2P", "C492401"),
+            ("2", "R1", "1", "R0603", "C21190"),
+            ("3", "R2", "1", "R0603", "C21190"),
+            ("4", "J2", "1", "TERM-2P", "C474881"),
+        )
+    )
+
+    raw = make_raw(pcb_geometry=[pcb_geom], enet=enet, bom_b64=bom_b64)
+
+    spec_doc = {
+        "schema_version": 1,
+        "l2": {
+            "supply": {"net": "5V", "ground_net": "GND", "vin_points_v": [5.0]},
+            "tran": {"step_s": 1.0e-5, "stop_s": 1.0e-3},
+            "ngspice_timeout_s": 60,
+            "assertions": [
+                {
+                    "id": "V_MID",
+                    "net": "MID",
+                    "nominal_v": 2.5,
+                    "tolerance_pct": 5,
+                }
+            ],
+            "models": {
+                "J1": {"kind": "port"},
+                "J2": {"kind": "port"},
+            },
+        },
+        "l3": {
+            "parts": {
+                "J1": {
+                    "category": "connector",
+                    "ratings": {
+                        "current_a": {"value": 3, "source": "测试用示例值"},
+                        "dwv_v": {"value": 500, "source": "测试用示例值"},
+                        "voltage_working_v": {"value": 250, "source": "测试用示例值"},
+                        "temp_max_c": {"value": 105, "source": "测试用示例值"},
+                    },
+                },
+                "R1": {
+                    "category": "resistor",
+                    "ratings": {
+                        "power_w": {"value": 0.1, "source": "测试用示例值"},
+                        "voltage_max_v": {"value": 75, "source": "测试用示例值"},
+                        "temp_max_c": {"value": 155, "source": "测试用示例值"},
+                    },
+                },
+                "R2": {
+                    "category": "resistor",
+                    "ratings": {
+                        "power_w": {"value": 0.1, "source": "测试用示例值"},
+                        "voltage_max_v": {"value": 75, "source": "测试用示例值"},
+                        "temp_max_c": {"value": 155, "source": "测试用示例值"},
+                    },
+                },
+                "J2": {
+                    "category": "connector",
+                    "ratings": {
+                        "current_a": {"value": 16, "source": "测试用示例值"},
+                        "dwv_v": {"value": 1600, "source": "测试用示例值"},
+                        "voltage_working_v": {"value": 250, "source": "测试用示例值"},
+                        "temp_max_c": {"value": 120, "source": "测试用示例值"},
+                    },
+                    "operating": {
+                        "voltage_v": {"value": 24, "source": "测试用示例值"},
+                        "current_a": {"value": 3, "source": "测试用示例值"},
+                    },
+                },
+            }
+        },
+        "l4": {
+            "groups": {"lv": ["5V", "GND", "MID"], "hv": ["HV_A", "HV_B"]},
+            "pairs": [
+                {
+                    "group_a": "lv",
+                    "group_b": "hv",
+                    "min_clearance_mm": min_clearance_mm,
+                    "min_creepage_mm": min_creepage_mm,
+                    "source": "测试用示例值，非任何标准数值",
+                }
+            ],
+        },
+        "l5": {
+            "copper_thickness_mm": {1: 0.035, 2: 0.035},
+            "nets": [
+                {"net": "5V", "current_a": 0.0025, "nominal_v": 5.0, "basis": "测试用示例值"},
+                {"net": "MID", "current_a": 0.0025, "nominal_v": 2.5, "basis": "测试用示例值"},
+                {"net": "GND", "current_a": 0.0025, "nominal_v": 5.0, "basis": "测试用示例值"},
+                {"net": "HV_A", "current_a": 3.0, "nominal_v": 24.0, "basis": "测试用示例值：3A"},
+                {"net": "HV_B", "current_a": 3.0, "nominal_v": 24.0, "basis": "测试用示例值：3A"},
+            ],
+        },
+        "l6": {
+            "min_kill_rate": 1.0,
+            "mutants": [
+                {
+                    "id": "M1_NET_OPEN",
+                    "category": "net_open",
+                    "summary": "断开 R1 引脚 1",
+                    "target": {"designator": "R1", "pin": "1"},
+                    "expected_layer": "L2",
+                },
+                {
+                    "id": "M3_CLEARANCE_SHRINK",
+                    "category": "clearance_shrink",
+                    "summary": "lv–hv 间距缩小到 1.0mm",
+                    "target": {"group_a": "lv", "group_b": "hv", "to_mm": 1.0},
+                    "expected_layer": "L4",
+                },
+                {
+                    "id": "M4_BOM_NO_LCSC",
+                    "category": "bom_clear_lcsc",
+                    "summary": "清空 R1 立创编号",
+                    "target": {"designator": "R1"},
+                    "expected_layer": "L1",
+                },
+            ],
+        },
+    }
+    return raw, yaml.safe_dump(spec_doc, allow_unicode=True, sort_keys=False)
+
+
+def test_verify_e2e_l5_warn_hold_for_human_eco_and_pack_layer_types_all_int(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """端到端 run_verify(fix_plan=True)：L5 WARN 无阻断 → HOLD_FOR_HUMAN_ECO；加严 L4 FAIL → BLOCKED；遍历证据包断言所有 PCB layer 字段均为 int。"""
+    raw, base_spec_yaml = _make_lv_hv_stub_raw_and_spec(
+        min_clearance_mm=2.0, min_creepage_mm=2.5
+    )
+    _, strict_spec_yaml = _make_lv_hv_stub_raw_and_spec(
+        min_clearance_mm=6.0, min_creepage_mm=8.0
+    )
+    install_stub_lceda(tmp_path, monkeypatch, raw=raw)
+
+    proj = make_eprj2(tmp_path, with_spec=False)
+    base_spec_path = proj.parent / "acceptance_spec.yaml"
+    base_spec_path.write_text(base_spec_yaml, encoding="utf-8")
+    strict_spec_path = tmp_path / "acceptance_spec_strict.yaml"
+    strict_spec_path.write_text(strict_spec_yaml, encoding="utf-8")
+
+    # 1. 基础门限：L4 PASS、L5 WARN、无阻断 -> HOLD_FOR_HUMAN_ECO
+    decision, pack_path = run_verify(proj, tmp_path / "out_base", fix_plan=True)
+    pack = json.loads(pack_path.read_text(encoding="utf-8"))
+    assert_pack_v9_semantics(pack, pack_path)
+
+    assert decision.verdict is Verdict.HOLD_FOR_HUMAN_ECO
+    assert decision.reasons == []
+    assert pack["layers"]["L1"]["status"] == "PASS"
+    assert pack["layers"]["L2"]["status"] == "PASS"
+    assert pack["layers"]["L3"]["status"] == "PASS"
+    assert pack["layers"]["L4"]["status"] == "PASS"
+    assert pack["layers"]["L5"]["status"] == "WARN"
+    assert pack["layers"]["L6"]["status"] == "PASS"
+    assert pack["layers"]["L6"]["kill_rate"] == 1.0
+    assert pack["fix_plan"]["errors"] == []
+    assert pack["fix_plan"]["planned"] == []
+    assert [i["kind"] for i in pack["fix_plan"]["human_eco"]] == [
+        "trace_widen",
+        "trace_widen",
+    ]
+    assert len(decision.human_eco) == 2
+    for eco_item in pack["fix_plan"]["human_eco"]:
+        assert type(eco_item["target"]["layer"]) is int
+        assert eco_item["target"]["layer"] == 1
+        assert "层 1" in eco_item["action"]
+        assert "?" not in eco_item["action"]
+
+    cert_md = (pack_path.parent / "TRUST_CERTIFICATE.md").read_text(encoding="utf-8")
+    cert_html = (pack_path.parent / "TRUST_CERTIFICATE.html").read_text(encoding="utf-8")
+    assert "HOLD_FOR_HUMAN_ECO" in cert_md and "HOLD_FOR_HUMAN_ECO" in cert_html
+    assert "层 ?" not in cert_md and "层 ?" not in cert_html
+
+    _assert_all_pcb_layer_fields_are_int(pack, expect_l4_fix_target=False)
+
+    # 2. 加严门限：L4 FAIL + L5 WARN -> BLOCKED，同时产出 pcb_isolation_geometry（层 1）与 trace_widen（层 1）
+    strict_decision, strict_pack_path = run_verify(
+        proj, tmp_path / "out_strict", spec_path=strict_spec_path, fix_plan=True
+    )
+    strict_pack = json.loads(strict_pack_path.read_text(encoding="utf-8"))
+    assert_pack_v9_semantics(strict_pack, strict_pack_path)
+
+    assert strict_decision.verdict is Verdict.BLOCKED
+    assert strict_pack["layers"]["L4"]["status"] == "FAIL"
+    assert strict_pack["layers"]["L5"]["status"] == "WARN"
+    assert strict_pack["fix_plan"]["errors"] == []
+    assert [i["kind"] for i in strict_pack["fix_plan"]["human_eco"]] == [
+        "pcb_isolation_geometry",
+        "trace_widen",
+        "trace_widen",
+    ]
+    iso_item = strict_pack["fix_plan"]["human_eco"][0]
+    assert "层 1" in iso_item["action"]
+    assert "?" not in iso_item["action"]
+    assert type(iso_item["target"]["clearance"]["layer"]) is int
+    assert iso_item["target"]["clearance"]["layer"] == 1
+    assert type(iso_item["target"]["creepage"]["layer"]) is int
+    assert iso_item["target"]["creepage"]["layer"] == 1
+
+    strict_md = (strict_pack_path.parent / "TRUST_CERTIFICATE.md").read_text(encoding="utf-8")
+    strict_html = (strict_pack_path.parent / "TRUST_CERTIFICATE.html").read_text(encoding="utf-8")
+    assert "层 ?" not in strict_md and "层 ?" not in strict_html
+
+    _assert_all_pcb_layer_fields_are_int(strict_pack, expect_l4_fix_target=True)
+
+
+@pytest.mark.parametrize(
+    ("fault_kind", "bad_layer"),
+    [
+        pytest.param("l5_bad_layer", "1", id="l5_layer_str"),
+        pytest.param("l5_bad_layer", True, id="l5_layer_bool"),
+        pytest.param("l5_bad_layer", 0, id="l5_layer_zero"),
+        pytest.param("l5_bad_layer", None, id="l5_layer_none"),
+        pytest.param("l4_missing_layer", None, id="l4_worst_missing_layer"),
+    ],
+)
+def test_verify_fix_plan_unknown_layer_blocks_and_surfaces_everywhere(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fault_kind: str,
+    bad_layer: Any,
+):
+    """未知/缺失层号触发 fix_plan 失败闭合：run_verify(fix_plan=True) 判 BLOCKED，错误写入 reasons/fix_plan.errors/证书/CLI。"""
+    is_l4_fault = fault_kind == "l4_missing_layer"
+    raw, spec_yaml = _make_lv_hv_stub_raw_and_spec(
+        min_clearance_mm=6.0 if is_l4_fault else 2.0,
+        min_creepage_mm=8.0 if is_l4_fault else 2.5,
+    )
+    install_stub_lceda(tmp_path, monkeypatch, raw=raw)
+    proj = make_eprj2(tmp_path, with_spec=False)
+    (proj.parent / "acceptance_spec.yaml").write_text(spec_yaml, encoding="utf-8")
+
+    orig_l5_run = l5.run
+    orig_l4_run = l4.run
+
+    if fault_kind == "l5_bad_layer":
+
+        def _corrupted_l5_run(*args: Any, **kwargs: Any) -> l5.L5Result:
+            res = orig_l5_run(*args, **kwargs)
+            details = copy.deepcopy(res.details)
+            for row in details["rows"]:
+                if row["status"] == "WARN":
+                    row["layer"] = bad_layer
+                    break
+            return l5.L5Result(
+                status=res.status,
+                reasons=list(res.reasons),
+                conditionals=list(res.conditionals),
+                details=details,
+            )
+
+        monkeypatch.setattr(verify_mod.l5, "run", _corrupted_l5_run)
+    else:
+
+        def _corrupted_l4_run(*args: Any, **kwargs: Any) -> l4.L4Result:
+            res = orig_l4_run(*args, **kwargs)
+            details = copy.deepcopy(res.details)
+            for pair in details["pairs"]:
+                if pair["status"] == "FAIL" and isinstance(pair.get("clearance_worst"), dict):
+                    pair["clearance_worst"].pop("layer", None)
+                    break
+            return l4.L4Result(
+                status=res.status,
+                reasons=list(res.reasons),
+                details=details,
+            )
+
+        monkeypatch.setattr(verify_mod.l4, "run", _corrupted_l4_run)
+
+    # 未开启 --fix-plan 时不受 fix_plan 影响
+    plain_decision, plain_pack_path = run_verify(proj, tmp_path / "out_plain", fix_plan=False)
+    plain_pack = json.loads(plain_pack_path.read_text(encoding="utf-8"))
+    assert plain_pack["fix_plan"] == {"enabled": False, "note": "未启用 --fix-plan"}
+    assert all("[FIX_PLAN]" not in r for r in plain_decision.reasons)
+    if not is_l4_fault:
+        assert plain_decision.verdict is Verdict.CONDITIONAL
+
+    # 开启 --fix-plan：必须判 BLOCKED，错误以 [LAYER_ERROR] [FIX_PLAN] 进入 decision.reasons
+    decision, pack_path = run_verify(proj, tmp_path / "out_fp", fix_plan=True)
+    pack = json.loads(pack_path.read_text(encoding="utf-8"))
+    assert_pack_v9_semantics(pack, pack_path)
+
+    assert pack["layers"]["L1"]["status"] == "PASS"
+    assert pack["layers"]["L2"]["status"] == "PASS"
+    assert pack["layers"]["L3"]["status"] == "PASS"
+    assert pack["layers"]["L6"]["status"] == "PASS"
+    assert decision.verdict is Verdict.BLOCKED
+    assert any(r.startswith("[LAYER_ERROR] [FIX_PLAN]") for r in decision.reasons)
+    assert pack["blocking_reasons"] == decision.reasons
+    assert pack["fix_plan"]["errors"]
+    assert all(err.startswith("[FIX_PLAN]") for err in pack["fix_plan"]["errors"])
+    for err in pack["fix_plan"]["errors"]:
+        assert f"[LAYER_ERROR] {err}" in decision.reasons
+
+    cert_md = (pack_path.parent / "TRUST_CERTIFICATE.md").read_text(encoding="utf-8")
+    cert_html = (pack_path.parent / "TRUST_CERTIFICATE.html").read_text(encoding="utf-8")
+    assert "修复计划错误" in cert_md and "修复计划错误" in cert_html
+    assert "层 ?" not in cert_md and "层 ?" not in cert_html
+    for err in pack["fix_plan"]["errors"]:
+        assert err in cert_md
+
+    # CLI 同样展示 BLOCKED、阻断原因与修复计划错误，且不含「层 ?」
+    with pytest.raises(SystemExit) as exc:
+        main(["verify", str(proj), "--out", str(tmp_path / "out_cli"), "--fix-plan"])
+    assert exc.value.code == 1
+    cli_out = capsys.readouterr().out
+    assert cli_out.splitlines()[0] == "BLOCKED"
+    assert "[LAYER_ERROR] [FIX_PLAN]" in cli_out
+    assert "修复计划错误：" in cli_out
+    assert "层 ?" not in cli_out
+
+
+def test_lceda_collect_rejects_non_int_geometry_layer_without_conversion(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """lceda.collect 在 Python 侧对非正整数 int 的图元 layer 失败闭合，不做类型转换。"""
+    raw = make_raw()
+    raw["pcb_geometry"][0]["lines"][0]["layer"] = "1"
+    install_stub_lceda(tmp_path, monkeypatch, raw=raw)
+    proj = make_eprj2(tmp_path)
+
+    decision, pack_path = run_verify(proj, tmp_path / "out")
+    pack = json.loads(pack_path.read_text(encoding="utf-8"))
+
+    assert decision.verdict is Verdict.BLOCKED
+    assert pack["layers"]["L4"]["status"] == "ERROR"
+    assert pack["layers"]["L5"]["status"] == "ERROR"
+    assert any("layer 必须为正整数 int" in r for r in pack["layers"]["L4"]["reasons"])
+    assert any("layer 必须为正整数 int" in r for r in pack["layers"]["L5"]["reasons"])

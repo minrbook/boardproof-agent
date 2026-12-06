@@ -18,6 +18,7 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import nearest_points, unary_union
 
 from boardproof import l1, l2, l3, l4
+from boardproof.layers import is_layer_id
 
 VALID_LAYERS: tuple[str, ...] = ("L1", "L2", "L3", "L4")
 VALID_CATEGORIES: frozenset[str] = frozenset(
@@ -818,6 +819,13 @@ def _apply_clearance_shrink(
                 "pcbs": [],
             },
         )
+
+    for info in measurable:
+        if not is_layer_id(info["layer"]):
+            return _ApplyOutcome(
+                status="INVALID",
+                reason=f"PCB「{info['pcb_name']}」最小间距所在层号非法：{info['layer']!r}",
+            )
 
     worst_info = min(measurable, key=lambda item: float(item["d_mm"]))
     min_d = float(worst_info["d_mm"])

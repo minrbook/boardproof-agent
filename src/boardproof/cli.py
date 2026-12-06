@@ -79,6 +79,12 @@ def _print_fix_plan(data: dict | None) -> None:
             print(f"- [FIX_PLAN][{layer}] {action}")
     else:
         print("- 无")
+    raw_errors = fp.get("errors")
+    errors = [str(err) for err in raw_errors] if isinstance(raw_errors, list) else []
+    if errors:
+        print("修复计划错误：")
+        for err in errors:
+            print(f"- {err}")
     print("说明：只出修复计划，不自动修改工程，由人执行修复")
 
 

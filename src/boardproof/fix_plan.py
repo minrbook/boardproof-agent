@@ -1,6 +1,8 @@
 """修复计划（--fix-plan）生成模块。
 
 只出修复计划，不自动修改工程，由人执行修复。
+失败闭合：凡本应生成修复项却因层号非法、字段缺失或理由无法解析而无法生成时，
+一律记入错误并阻断，绝不静默跳过，也不使用占位符兜底。
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from typing import Any, Iterable
 import yaml
 
 from boardproof.l3 import profile_path
+from boardproof.layers import format_layer, is_layer_id
 
 KNOWN_KINDS: tuple[str, ...] = (
     "bom_fill_supplier_part",   # L1：BOM 行缺立创编号 → 补填
@@ -32,6 +35,8 @@ _RE_L1_BOM = re.compile(r"BOM 第 (\d+) 行（位号 ([^）]+)）缺少立创编
 _RE_L1_PCB_DRC = re.compile(r"PCB「([^」]+)」DRC 未通过")
 _RE_FIRST_CN_PARENS = re.compile(r"（([^）]+)）")
 _RE_DESIGNATOR_SPLIT = re.compile(r"[,，\s]+")
+
+_RawFixCandidate = tuple[str, str, dict[str, Any], str, str]
 
 
 @dataclass(frozen=True)
@@ -152,17 +157,25 @@ def load_whitelist(
     return parsed_whitelist, source, []
 
 
-def _collect_l1(l1: Any) -> list[tuple[str, str, dict[str, Any], str, str]]:
+def _collect_l1(l1: Any, errors: list[str]) -> list[_RawFixCandidate]:
     """从 L1 结果提取候选 (layer, kind, target, action, evidence_ref)。"""
-    if not isinstance(l1, dict) or l1.get("status") != "FAIL":
+    if l1 is None:
         return []
-    reasons = l1.get("reasons")
-    if not isinstance(reasons, list):
+    if not isinstance(l1, dict):
+        errors.append("[FIX_PLAN] L1 层结果必须是字典")
+        return []
+    if l1.get("status") != "FAIL":
         return []
 
-    out: list[tuple[str, str, dict[str, Any], str, str]] = []
+    reasons = l1.get("reasons")
+    if not isinstance(reasons, list) or not reasons:
+        errors.append("[FIX_PLAN] L1 状态为 FAIL 但缺少有效的 reasons 列表")
+        return []
+
+    out: list[_RawFixCandidate] = []
     for idx, reason in enumerate(reasons):
-        if not isinstance(reason, str):
+        if not isinstance(reason, str) or not reason.strip():
+            errors.append(f"[FIX_PLAN] L1 reasons[{idx}] 不是非空字符串：{reason!r}")
             continue
         ref = f"/layers/L1/reasons/{idx}"
 
@@ -173,6 +186,11 @@ def _collect_l1(l1: Any) -> list[tuple[str, str, dict[str, Any], str, str]]:
             designators = [
                 d for d in _RE_DESIGNATOR_SPLIT.split(raw_designators) if d
             ]
+            if bom_row <= 0 or not designators:
+                errors.append(
+                    f"[FIX_PLAN] L1 reasons[{idx}] BOM 缺立创编号理由缺少有效位号或行号：{reason}"
+                )
+                continue
             for des in designators:
                 out.append(
                     (
@@ -187,7 +205,12 @@ def _collect_l1(l1: Any) -> list[tuple[str, str, dict[str, Any], str, str]]:
 
         drc_match = _RE_L1_PCB_DRC.search(reason)
         if drc_match is not None:
-            pcb_name = drc_match.group(1)
+            pcb_name = drc_match.group(1).strip()
+            if not pcb_name:
+                errors.append(
+                    f"[FIX_PLAN] L1 reasons[{idx}] PCB DRC 理由缺少 PCB 名称：{reason}"
+                )
+                continue
             parens_match = _RE_FIRST_CN_PARENS.search(reason)
             detail = f"（{parens_match.group(1)}）" if parens_match is not None else ""
             out.append(
@@ -207,6 +230,11 @@ def _collect_l1(l1: Any) -> list[tuple[str, str, dict[str, Any], str, str]]:
                 if reason.startswith("[L1] ")
                 else reason[len("[L1]") :].lstrip()
             )
+            if not stripped:
+                errors.append(
+                    f"[FIX_PLAN] L1 reasons[{idx}] 原理图 ERC 理由内容为空：{reason}"
+                )
+                continue
             out.append(
                 (
                     "L1",
@@ -216,31 +244,69 @@ def _collect_l1(l1: Any) -> list[tuple[str, str, dict[str, Any], str, str]]:
                     ref,
                 )
             )
+            continue
+
+        # L1 status == "FAIL" 的 reasons 均为确定性门禁失败（无纯信息条目）；
+        # 无法映射到已知修复类别（bom_fill_supplier_part / pcb_drc_fix / sch_erc_fix）时
+        # 失败闭合记录错误，绝不静默跳过。
+        errors.append(
+            f"[FIX_PLAN] L1 reasons[{idx}] 无法映射到已知修复类别：{reason}"
+        )
     return out
 
 
-def _collect_l2(l2: Any) -> list[tuple[str, str, dict[str, Any], str, str]]:
+def _collect_l2(l2: Any, errors: list[str]) -> list[_RawFixCandidate]:
     """从 L2 结果提取候选。"""
-    if not isinstance(l2, dict) or l2.get("status") != "FAIL":
+    if l2 is None:
         return []
-    points = l2.get("points")
-    if not isinstance(points, list):
+    if not isinstance(l2, dict):
+        errors.append("[FIX_PLAN] L2 层结果必须是字典")
+        return []
+    if l2.get("status") != "FAIL":
         return []
 
+    points = l2.get("points")
+    if not isinstance(points, list) or not points:
+        errors.append("[FIX_PLAN] L2 状态为 FAIL 但缺少有效的 points 列表")
+        return []
+
+    err_start = len(errors)
     worst_by_id: dict[str, dict[str, Any]] = {}
-    for pt in points:
+    for pt_idx, pt in enumerate(points):
         if not isinstance(pt, dict):
+            errors.append(f"[FIX_PLAN] L2 points[{pt_idx}] 不是有效字典")
             continue
         vin = _as_finite_float(pt.get("vin_v"))
         assertions = pt.get("assertions")
-        if vin is None or not isinstance(assertions, list):
+        if vin is None:
+            errors.append(
+                f"[FIX_PLAN] L2 points[{pt_idx}] 缺少有效数值 vin_v：{pt.get('vin_v')!r}"
+            )
+            continue
+        if not isinstance(assertions, list):
+            errors.append(f"[FIX_PLAN] L2 points[{pt_idx}] 缺少有效的 assertions 列表")
             continue
 
-        for item in assertions:
-            if not isinstance(item, dict) or item.get("pass") is not False:
+        for a_idx, item in enumerate(assertions):
+            if not isinstance(item, dict):
+                errors.append(
+                    f"[FIX_PLAN] L2 points[{pt_idx}].assertions[{a_idx}] 不是有效字典"
+                )
                 continue
+            passed = item.get("pass")
+            if passed is True:
+                continue
+            if passed is not False:
+                errors.append(
+                    f"[FIX_PLAN] L2 points[{pt_idx}].assertions[{a_idx}] 缺少有效布尔字段 pass：{passed!r}"
+                )
+                continue
+
             aid = item.get("id")
-            if not isinstance(aid, str) or not aid:
+            if not isinstance(aid, str) or not aid.strip():
+                errors.append(
+                    f"[FIX_PLAN] L2 points[{pt_idx}].assertions[{a_idx}] 失败断言缺少有效 id"
+                )
                 continue
 
             subject_key: str
@@ -251,7 +317,7 @@ def _collect_l2(l2: Any) -> list[tuple[str, str, dict[str, Any], str, str]]:
             high: float | None
             sample_keys: tuple[str, str, str]
 
-            if isinstance(item.get("net"), str) and item.get("net"):
+            if isinstance(item.get("net"), str) and item["net"].strip():
                 subject_key = "net"
                 subject_val = item["net"]
                 subject_label = f"网络 {subject_val}"
@@ -259,7 +325,7 @@ def _collect_l2(l2: Any) -> list[tuple[str, str, dict[str, Any], str, str]]:
                 low = _as_finite_float(item.get("low_v"))
                 high = _as_finite_float(item.get("high_v"))
                 sample_keys = ("op_v", "tran_min_v", "tran_max_v")
-            elif isinstance(item.get("element"), str) and item.get("element"):
+            elif isinstance(item.get("element"), str) and item["element"].strip():
                 subject_key = "element"
                 subject_val = item["element"]
                 subject_label = f"元件 {subject_val}"
@@ -268,9 +334,15 @@ def _collect_l2(l2: Any) -> list[tuple[str, str, dict[str, Any], str, str]]:
                 high = _as_finite_float(item.get("high_a"))
                 sample_keys = ("op_a", "tran_min_a", "tran_max_a")
             else:
+                errors.append(
+                    f"[FIX_PLAN] L2 points[{pt_idx}].assertions[{a_idx}]（{aid}）缺少有效 net 或 element"
+                )
                 continue
 
             if low is None or high is None or low > high:
+                errors.append(
+                    f"[FIX_PLAN] L2 points[{pt_idx}].assertions[{a_idx}]（{aid}）缺少有效允许区间上下限"
+                )
                 continue
 
             samples = [
@@ -279,6 +351,10 @@ def _collect_l2(l2: Any) -> list[tuple[str, str, dict[str, Any], str, str]]:
                 if (val := _as_finite_float(item.get(key))) is not None
             ]
             if not samples:
+                errors.append(
+                    f"[FIX_PLAN] L2 points[{pt_idx}].assertions[{a_idx}]（{aid}）"
+                    f"缺少有效实测值（{', '.join(sample_keys)}）"
+                )
                 continue
 
             point_worst = max(samples, key=lambda v: _interval_excess(v, low, high))
@@ -298,7 +374,11 @@ def _collect_l2(l2: Any) -> list[tuple[str, str, dict[str, Any], str, str]]:
                     "unit": unit,
                 }
 
-    out: list[tuple[str, str, dict[str, Any], str, str]] = []
+    if not worst_by_id and len(errors) == err_start:
+        errors.append("[FIX_PLAN] L2 状态为 FAIL 但未找到任何失败断言，无法生成修复项")
+        return []
+
+    out: list[_RawFixCandidate] = []
     for aid, info in worst_by_id.items():
         target = {
             "assertion": aid,
@@ -318,20 +398,34 @@ def _collect_l2(l2: Any) -> list[tuple[str, str, dict[str, Any], str, str]]:
     return out
 
 
-def _collect_l3(l3: Any) -> list[tuple[str, str, dict[str, Any], str, str]]:
+def _collect_l3(l3: Any, errors: list[str]) -> list[_RawFixCandidate]:
     """从 L3 结果提取候选。"""
-    if not isinstance(l3, dict) or l3.get("status") not in ("FAIL", "WARN"):
+    if l3 is None:
         return []
-    rows = l3.get("rows")
-    if not isinstance(rows, list):
+    if not isinstance(l3, dict):
+        errors.append("[FIX_PLAN] L3 层结果必须是字典")
+        return []
+    l3_status = l3.get("status")
+    if l3_status not in ("FAIL", "WARN"):
         return []
 
-    out: list[tuple[str, str, dict[str, Any], str, str]] = []
+    rows = l3.get("rows")
+    if not isinstance(rows, list):
+        errors.append("[FIX_PLAN] L3 缺少有效的 rows 列表")
+        return []
+
+    err_start = len(errors)
+    out: list[_RawFixCandidate] = []
     for idx, row in enumerate(rows):
         if not isinstance(row, dict):
+            errors.append(f"[FIX_PLAN] L3 rows[{idx}] 不是有效字典")
             continue
         row_status = row.get("status")
+        if row_status in ("PASS", "GRAY", "UNCHECKED"):
+            # PASS 达标、GRAY 灰区、UNCHECKED 未检（缺手册参数）均不生成换件项。
+            continue
         if row_status not in ("OVER_RATED", "OVER_DERATED"):
+            errors.append(f"[FIX_PLAN] L3 rows[{idx}] 状态无法识别：{row_status!r}")
             continue
 
         des = row.get("designator")
@@ -339,23 +433,42 @@ def _collect_l3(l3: Any) -> list[tuple[str, str, dict[str, Any], str, str]]:
         unit = row.get("unit")
         stress = _as_finite_float(row.get("stress"))
         rated = _as_finite_float(row.get("rated"))
-        if (
-            not isinstance(des, str)
-            or not des
-            or not isinstance(item_name, str)
-            or not item_name
-            or not isinstance(unit, str)
-            or stress is None
-            or rated is None
-        ):
+
+        bad_fields: list[str] = []
+        if not isinstance(des, str) or not des.strip():
+            bad_fields.append("designator")
+        if not isinstance(item_name, str) or not item_name.strip():
+            bad_fields.append("item")
+        if not isinstance(unit, str):
+            bad_fields.append("unit")
+        if stress is None:
+            bad_fields.append("stress")
+        if rated is None:
+            bad_fields.append("rated")
+
+        factor: float | None = None
+        if row_status == "OVER_DERATED":
+            factor = _as_finite_float(row.get("factor"))
+            if factor is None or factor <= 0:
+                bad_fields.append("factor")
+
+        if bad_fields:
+            label = f"（{des}）" if isinstance(des, str) and des.strip() else ""
+            errors.append(
+                f"[FIX_PLAN] L3 rows[{idx}]{label} 状态为 {row_status} 但缺少或非法字段："
+                f"{', '.join(bad_fields)}"
+            )
             continue
 
+        assert isinstance(des, str)
+        assert isinstance(item_name, str)
+        assert isinstance(unit, str)
+        assert stress is not None
+        assert rated is not None
         if row_status == "OVER_RATED":
             need = stress
         else:
-            factor = _as_finite_float(row.get("factor"))
-            if factor is None or factor <= 0:
-                continue
+            assert factor is not None and factor > 0
             need = stress / factor
 
         target = {
@@ -373,71 +486,151 @@ def _collect_l3(l3: Any) -> list[tuple[str, str, dict[str, Any], str, str]]:
             "换件可能改变封装与布局，由人选型"
         )
         out.append(("L3", "part_replace_rating", target, action, f"/layers/L3/rows/{idx}"))
+
+    if l3_status == "FAIL" and not out and len(errors) == err_start:
+        errors.append("[FIX_PLAN] L3 状态为 FAIL 但未找到任何超额定/超降额行，无法生成修复项")
     return out
 
 
 def _build_l4_subdetail(
+    pair_idx: int,
+    pair_label: str,
     label: str,
+    worst_key: str,
     measured: float,
     required: float,
     worst: Any,
     coords_key: str,
-) -> tuple[dict[str, Any], str]:
-    """构造 L4 电气间隙或沿面爬电的子项字典与描述片段。"""
-    worst_dict = worst if isinstance(worst, dict) else {}
-    net_a = worst_dict.get("net_a") if isinstance(worst_dict.get("net_a"), str) else "?"
-    net_b = worst_dict.get("net_b") if isinstance(worst_dict.get("net_b"), str) else "?"
-    layer_name = (
-        worst_dict.get("layer") if isinstance(worst_dict.get("layer"), str) else "?"
-    )
-    endpoints = _extract_endpoints(worst_dict.get(coords_key))
-    if endpoints is not None:
-        (x1, y1), (x2, y2) = endpoints
-        coord_text = f"({x1:.3f},{y1:.3f})->({x2:.3f},{y2:.3f})"
-    else:
-        coord_text = "未知"
+) -> tuple[dict[str, Any] | None, str | None, list[str]]:
+    """严格校验并构造 L4 电气间隙或沿面爬电的子项字典与描述片段，失败闭合不兜底。"""
+    if not isinstance(worst, dict):
+        return (
+            None,
+            None,
+            [
+                f"[FIX_PLAN] L4 pairs[{pair_idx}]（{pair_label}）{label}缺少有效的 {worst_key} 字典"
+            ],
+        )
+
+    sub_errors: list[str] = []
+    net_a = worst.get("net_a")
+    net_b = worst.get("net_b")
+    raw_layer = worst.get("layer")
+    endpoints = _extract_endpoints(worst.get(coords_key))
+
+    if not isinstance(net_a, str) or not net_a.strip():
+        sub_errors.append(
+            f"[FIX_PLAN] L4 pairs[{pair_idx}]（{pair_label}）{label} {worst_key} 缺少有效 net_a：{net_a!r}"
+        )
+    if not isinstance(net_b, str) or not net_b.strip():
+        sub_errors.append(
+            f"[FIX_PLAN] L4 pairs[{pair_idx}]（{pair_label}）{label} {worst_key} 缺少有效 net_b：{net_b!r}"
+        )
+    if not is_layer_id(raw_layer):
+        sub_errors.append(
+            f"[FIX_PLAN] L4 pairs[{pair_idx}]（{pair_label}）{label} {worst_key} "
+            f"缺少有效正整数层号 layer：{raw_layer!r}"
+        )
+    if endpoints is None:
+        sub_errors.append(
+            f"[FIX_PLAN] L4 pairs[{pair_idx}]（{pair_label}）{label} {worst_key} "
+            f"缺少有效坐标 {coords_key}"
+        )
+
+    if sub_errors:
+        return None, None, sub_errors
+
+    assert isinstance(net_a, str)
+    assert isinstance(net_b, str)
+    assert is_layer_id(raw_layer)
+    assert endpoints is not None
+    (x1, y1), (x2, y2) = endpoints
+    coord_text = f"({x1:.3f},{y1:.3f})->({x2:.3f},{y2:.3f})"
 
     info = {
         "measured_mm": measured,
         "required_mm": required,
         "net_a": net_a,
         "net_b": net_b,
-        "layer": layer_name,
+        "layer": raw_layer,
         "points": endpoints,
     }
     text = (
         f"{label}实测 {measured:.3f} mm / 要求 {required:.3f} mm"
-        f"（网络 {net_a}–{net_b}，层 {layer_name}，坐标 {coord_text}）"
+        f"（网络 {net_a}–{net_b}，{format_layer(raw_layer)}，坐标 {coord_text}）"
     )
-    return info, text
+    return info, text, []
 
 
-def _collect_l4(l4: Any) -> list[tuple[str, str, dict[str, Any], str, str]]:
+def _collect_l4(l4: Any, errors: list[str]) -> list[_RawFixCandidate]:
     """从 L4 结果提取候选。"""
-    if not isinstance(l4, dict) or l4.get("status") != "FAIL":
+    if l4 is None:
         return []
-    pairs = l4.get("pairs")
-    if not isinstance(pairs, list):
+    if not isinstance(l4, dict):
+        errors.append("[FIX_PLAN] L4 层结果必须是字典")
+        return []
+    if l4.get("status") != "FAIL":
         return []
 
-    out: list[tuple[str, str, dict[str, Any], str, str]] = []
+    pairs = l4.get("pairs")
+    if not isinstance(pairs, list) or not pairs:
+        errors.append("[FIX_PLAN] L4 状态为 FAIL 但缺少有效的 pairs 列表")
+        return []
+
+    err_start = len(errors)
+    out: list[_RawFixCandidate] = []
     for idx, pair in enumerate(pairs):
-        if not isinstance(pair, dict) or pair.get("status") != "FAIL":
+        if not isinstance(pair, dict):
+            errors.append(f"[FIX_PLAN] L4 pairs[{idx}] 不是有效字典")
             continue
+        pair_status = pair.get("status")
+        if pair_status == "PASS":
+            continue
+        if pair_status != "FAIL":
+            errors.append(f"[FIX_PLAN] L4 pairs[{idx}] 状态无法识别：{pair_status!r}")
+            continue
+
         group_a = pair.get("group_a")
         group_b = pair.get("group_b")
         if (
             not isinstance(group_a, str)
-            or not group_a
+            or not group_a.strip()
             or not isinstance(group_b, str)
-            or not group_b
+            or not group_b.strip()
         ):
+            errors.append(
+                f"[FIX_PLAN] L4 pairs[{idx}] 状态为 FAIL 但缺少有效电压组名 group_a/group_b"
+            )
             continue
 
-        measured_c = _as_finite_float(pair.get("measured_min_clearance_mm"))
-        required_c = _as_finite_float(pair.get("min_clearance_mm"))
-        measured_p = _as_finite_float(pair.get("measured_min_creepage_mm"))
-        required_p = _as_finite_float(pair.get("min_creepage_mm"))
+        pair_label = f"{group_a}–{group_b}"
+        raw_measured_c = pair.get("measured_min_clearance_mm")
+        raw_required_c = pair.get("min_clearance_mm")
+        raw_measured_p = pair.get("measured_min_creepage_mm")
+        raw_required_p = pair.get("min_creepage_mm")
+
+        measured_c = _as_finite_float(raw_measured_c)
+        required_c = _as_finite_float(raw_required_c)
+        measured_p = _as_finite_float(raw_measured_p)
+        required_p = _as_finite_float(raw_required_p)
+
+        pair_errors: list[str] = []
+        if raw_measured_c is not None and (measured_c is None or measured_c < 0):
+            pair_errors.append(
+                f"[FIX_PLAN] L4 pairs[{idx}]（{pair_label}）的 measured_min_clearance_mm 非法：{raw_measured_c!r}"
+            )
+        if required_c is None or required_c <= 0:
+            pair_errors.append(
+                f"[FIX_PLAN] L4 pairs[{idx}]（{pair_label}）缺少有效正数 min_clearance_mm：{raw_required_c!r}"
+            )
+        if raw_measured_p is not None and (measured_p is None or measured_p < 0):
+            pair_errors.append(
+                f"[FIX_PLAN] L4 pairs[{idx}]（{pair_label}）的 measured_min_creepage_mm 非法：{raw_measured_p!r}"
+            )
+        if required_p is None or required_p <= 0:
+            pair_errors.append(
+                f"[FIX_PLAN] L4 pairs[{idx}]（{pair_label}）缺少有效正数 min_creepage_mm：{raw_required_p!r}"
+            )
 
         clearance_info: dict[str, Any] | None = None
         creepage_info: dict[str, Any] | None = None
@@ -448,30 +641,51 @@ def _collect_l4(l4: Any) -> list[tuple[str, str, dict[str, Any], str, str]]:
             and required_c is not None
             and measured_c < required_c
         ):
-            clearance_info, text = _build_l4_subdetail(
+            c_info, c_text, c_errs = _build_l4_subdetail(
+                idx,
+                pair_label,
                 "电气间隙",
+                "clearance_worst",
                 measured_c,
                 required_c,
                 pair.get("clearance_worst"),
                 "points",
             )
-            parts.append(text)
+            if c_errs:
+                pair_errors.extend(c_errs)
+            elif c_info is not None and c_text is not None:
+                clearance_info = c_info
+                parts.append(c_text)
 
         if (
             measured_p is not None
             and required_p is not None
             and measured_p < required_p
         ):
-            creepage_info, text = _build_l4_subdetail(
+            p_info, p_text, p_errs = _build_l4_subdetail(
+                idx,
+                pair_label,
                 "沿面爬电",
+                "creepage_worst",
                 measured_p,
                 required_p,
                 pair.get("creepage_worst"),
                 "path",
             )
-            parts.append(text)
+            if p_errs:
+                pair_errors.extend(p_errs)
+            elif p_info is not None and p_text is not None:
+                creepage_info = p_info
+                parts.append(p_text)
+
+        if pair_errors:
+            errors.extend(pair_errors)
+            continue
 
         if not parts:
+            errors.append(
+                f"[FIX_PLAN] L4 pairs[{idx}]（{pair_label}）状态为 FAIL 但缺少有效的电气间隙/沿面爬电越限测量信息"
+            )
             continue
 
         target = {
@@ -487,15 +701,25 @@ def _collect_l4(l4: Any) -> list[tuple[str, str, dict[str, Any], str, str]]:
         out.append(
             ("L4", "pcb_isolation_geometry", target, action, f"/layers/L4/pairs/{idx}")
         )
+
+    if not out and len(errors) == err_start:
+        errors.append("[FIX_PLAN] L4 状态为 FAIL 但未找到任何状态为 FAIL 的隔离对，无法生成修复项")
     return out
 
 
-def _collect_l5(l5: Any) -> list[tuple[str, str, dict[str, Any], str, str]]:
-    """从 L5 结果提取候选。"""
-    if not isinstance(l5, dict) or l5.get("status") != "WARN":
+def _collect_l5(l5: Any, errors: list[str]) -> list[_RawFixCandidate]:
+    """从 L5 结果提取候选（铜层层号严格要求正整数 int）。"""
+    if l5 is None:
         return []
+    if not isinstance(l5, dict):
+        errors.append("[FIX_PLAN] L5 层结果必须是字典")
+        return []
+    if l5.get("status") != "WARN":
+        return []
+
     thresholds = l5.get("thresholds")
     if not isinstance(thresholds, dict):
+        errors.append("[FIX_PLAN] L5 状态为 WARN 但缺少有效的 thresholds 配置")
         return []
     max_drop_pct = _as_finite_float(thresholds.get("max_drop_pct"))
     max_j = _as_finite_float(thresholds.get("max_current_density_a_per_mm2"))
@@ -505,18 +729,31 @@ def _collect_l5(l5: Any) -> list[tuple[str, str, dict[str, Any], str, str]]:
         or max_j is None
         or max_j <= 0
     ):
+        errors.append(
+            "[FIX_PLAN] L5 thresholds 缺少有效正数 max_drop_pct 或 max_current_density_a_per_mm2"
+        )
         return []
 
     rows = l5.get("rows")
-    if not isinstance(rows, list):
+    if not isinstance(rows, list) or not rows:
+        errors.append("[FIX_PLAN] L5 状态为 WARN 但缺少有效的 rows 列表")
         return []
 
-    out: list[tuple[str, str, dict[str, Any], str, str]] = []
+    err_start = len(errors)
+    out: list[_RawFixCandidate] = []
     for idx, row in enumerate(rows):
-        if not isinstance(row, dict) or row.get("status") != "WARN":
+        if not isinstance(row, dict):
+            errors.append(f"[FIX_PLAN] L5 rows[{idx}] 不是有效字典")
             continue
+        row_status = row.get("status")
+        if row_status == "PASS":
+            continue
+        if row_status != "WARN":
+            errors.append(f"[FIX_PLAN] L5 rows[{idx}] 状态无法识别：{row_status!r}")
+            continue
+
         net = row.get("net")
-        layer_name = row.get("layer")
+        layer_id = row.get("layer")
         current_a = _as_finite_float(row.get("current_a"))
         nominal_v = _as_finite_float(row.get("nominal_v"))
         length_mm = _as_finite_float(row.get("length_mm"))
@@ -524,25 +761,52 @@ def _collect_l5(l5: Any) -> list[tuple[str, str, dict[str, Any], str, str]]:
         thickness_mm = _as_finite_float(row.get("thickness_mm"))
         rho_ohm_m = _as_finite_float(row.get("rho_ohm_m"))
 
-        if (
-            not isinstance(net, str)
-            or not net
-            or not isinstance(layer_name, str)
-            or not layer_name
-            or current_a is None
-            or nominal_v is None
-            or length_mm is None
-            or min_width_mm is None
-            or thickness_mm is None
-            or rho_ohm_m is None
-            or current_a < 0
-            or nominal_v <= 0
-            or length_mm < 0
-            or min_width_mm < 0
-            or thickness_mm <= 0
-            or rho_ohm_m < 0
-        ):
+        row_errors: list[str] = []
+        if not isinstance(net, str) or not net.strip():
+            row_errors.append(f"[FIX_PLAN] L5 rows[{idx}] 缺少有效网络名 net：{net!r}")
+        if not is_layer_id(layer_id):
+            net_label = f"（网络 {net}）" if isinstance(net, str) and net.strip() else ""
+            row_errors.append(
+                f"[FIX_PLAN] L5 rows[{idx}]{net_label} 层号非法（必须为正整数 int）：{layer_id!r}"
+            )
+
+        bad_fields: list[str] = []
+        if current_a is None or current_a < 0:
+            bad_fields.append("current_a")
+        if nominal_v is None or nominal_v <= 0:
+            bad_fields.append("nominal_v")
+        if length_mm is None or length_mm < 0:
+            bad_fields.append("length_mm")
+        if min_width_mm is None or min_width_mm < 0:
+            bad_fields.append("min_width_mm")
+        if thickness_mm is None or thickness_mm <= 0:
+            bad_fields.append("thickness_mm")
+        if rho_ohm_m is None or rho_ohm_m < 0:
+            bad_fields.append("rho_ohm_m")
+
+        if bad_fields:
+            context_parts: list[str] = []
+            if isinstance(net, str) and net.strip():
+                context_parts.append(f"网络 {net}")
+            if is_layer_id(layer_id):
+                context_parts.append(format_layer(layer_id))
+            ctx = f"（{'，'.join(context_parts)}）" if context_parts else ""
+            row_errors.append(
+                f"[FIX_PLAN] L5 rows[{idx}]{ctx} 缺少或非法字段：{', '.join(bad_fields)}"
+            )
+
+        if row_errors:
+            errors.extend(row_errors)
             continue
+
+        assert isinstance(net, str)
+        assert is_layer_id(layer_id)
+        assert current_a is not None
+        assert nominal_v is not None
+        assert length_mm is not None
+        assert min_width_mm is not None
+        assert thickness_mm is not None
+        assert rho_ohm_m is not None
 
         w_j = current_a / (max_j * thickness_mm)
         w_drop = (
@@ -556,34 +820,41 @@ def _collect_l5(l5: Any) -> list[tuple[str, str, dict[str, Any], str, str]]:
 
         target = {
             "net": net,
-            "layer": layer_name,
+            "layer": layer_id,
             "min_width_mm": min_width_mm,
             "need_width_mm": need,
             "current_a": current_a,
             "thickness_mm": thickness_mm,
         }
         action = (
-            f"将网络 {net} 第 {layer_name} 层走线最小线宽由 {min_width_mm:.3f} mm "
+            f"将网络 {net} {format_layer(layer_id)} 走线最小线宽由 {min_width_mm:.3f} mm "
             f"加宽至 ≥ {need:.3f} mm（电流 {current_a:.4g} A，铜厚 {thickness_mm:g} mm；"
             f"门限：压降 ≤ {max_drop_pct:g}%、电流密度 ≤ {max_j:g} A/mm²）；"
             "改线宽可能需要重布线或扩大板框，需人工评估"
         )
         out.append(("L5", "trace_widen", target, action, f"/layers/L5/rows/{idx}"))
+
+    if not out and len(errors) == err_start:
+        errors.append("[FIX_PLAN] L5 状态为 WARN 但未找到任何状态为 WARN 的行，无法生成修复项")
     return out
 
 
-def build_items(layers: dict[str, Any], whitelist: list[str]) -> list[FixItem]:
-    """按 L1→L5 顺序确定性生成修复候选项，不修改输入字典。"""
+def build_items(
+    layers: dict[str, Any], whitelist: list[str]
+) -> tuple[list[FixItem], list[str]]:
+    """按 L1→L5 顺序确定性生成修复候选项，返回 (items, errors)；不修改输入字典。"""
+    errors: list[str] = []
     if not isinstance(layers, dict):
-        return []
+        errors.append("[FIX_PLAN] layers 输入必须是字典")
+        return [], errors
     whitelist_set = set(whitelist) if isinstance(whitelist, (list, tuple, set)) else set()
 
-    raw_items: list[tuple[str, str, dict[str, Any], str, str]] = []
-    raw_items.extend(_collect_l1(layers.get("L1")))
-    raw_items.extend(_collect_l2(layers.get("L2")))
-    raw_items.extend(_collect_l3(layers.get("L3")))
-    raw_items.extend(_collect_l4(layers.get("L4")))
-    raw_items.extend(_collect_l5(layers.get("L5")))
+    raw_items: list[_RawFixCandidate] = []
+    raw_items.extend(_collect_l1(layers.get("L1"), errors))
+    raw_items.extend(_collect_l2(layers.get("L2"), errors))
+    raw_items.extend(_collect_l3(layers.get("L3"), errors))
+    raw_items.extend(_collect_l4(layers.get("L4"), errors))
+    raw_items.extend(_collect_l5(layers.get("L5"), errors))
 
     result: list[FixItem] = []
     for seq, (layer, kind, target, action, evidence_ref) in enumerate(raw_items, start=1):
@@ -598,7 +869,7 @@ def build_items(layers: dict[str, Any], whitelist: list[str]) -> list[FixItem]:
                 in_whitelist=kind in whitelist_set,
             )
         )
-    return result
+    return result, errors
 
 
 def split(items: Iterable[FixItem]) -> tuple[list[FixItem], list[FixItem]]:

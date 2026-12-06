@@ -12,6 +12,7 @@ import tempfile
 from typing import Any
 
 from boardproof import warn_items
+from boardproof.layers import format_layer, is_layer_id
 
 PACK_FILENAME = "trust_evidence_pack.json"
 CERT_MD_FILENAME = "TRUST_CERTIFICATE.md"
@@ -112,7 +113,7 @@ def _sha256_file(file_path: Path) -> str:
 def _fmt_num(value: Any) -> str:
     """将数值格式化为紧凑字符串（如 5.0 -> 5，3.3 -> 3.3）。"""
     if value is None:
-        return "?"
+        return "—"
     if isinstance(value, bool):
         return str(value)
     if isinstance(value, int):
@@ -548,20 +549,26 @@ def _build_l5_rows(layers: dict[str, Any]) -> list[dict[str, Any]]:
         if not isinstance(row, dict):
             continue
         net = str(row.get("net") or f"net{idx}")
-        layer_num = row.get("layer", "?")
+        layer_num = row.get("layer")
+        if is_layer_id(layer_num):
+            layer_label = format_layer(layer_num)
+            req_id = f"L5.{net}.L{layer_num}"
+        else:
+            layer_label = "非法层号"
+            req_id = f"L5.{net}.row{idx}"
         parts: list[str] = []
         if max_drop is not None:
             parts.append(f"压降 ≤ {_fmt_num(max_drop)}%")
         if max_j is not None:
             parts.append(f"电流密度 ≤ {_fmt_num(max_j)} A/mm²")
         req_text = (
-            f"{net}（L{layer_num}）{'，'.join(parts)}"
+            f"{net}（{layer_label}）{'，'.join(parts)}"
             if parts
-            else f"{net}（L{layer_num}）直流 I²R 估算"
+            else f"{net}（{layer_label}）直流 I²R 估算"
         )
         rows.append(
             _make_trace_row(
-                req_id=f"L5.{net}.L{layer_num}",
+                req_id=req_id,
                 layer="L5",
                 requirement=req_text,
                 status=str(row.get("status") or l5_status),

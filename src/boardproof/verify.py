@@ -484,16 +484,16 @@ def run_verify(
         **l6_result.details,
     }
 
-    # 按需生成修复计划（只读各层结果，不回写工程）；白名单加载失败时失败闭合。
+    # 按需生成修复计划（只读各层结果，不回写工程）；白名单加载或修复项生成失败时失败闭合。
     eco_items: list[str] = []
     if fix_plan:
         whitelist, source, wl_errors = fix_plan_mod.load_whitelist()
+        fix_plan_errors: list[str] = list(wl_errors)
         if wl_errors:
-            layer_errors.extend(wl_errors)
             planned_items: list[fix_plan_mod.FixItem] = []
             eco_fix_items: list[fix_plan_mod.FixItem] = []
         else:
-            fix_items = fix_plan_mod.build_items(
+            fix_items, build_errors = fix_plan_mod.build_items(
                 {
                     "L1": l1_layer,
                     "L2": l2_layer,
@@ -503,15 +503,18 @@ def run_verify(
                 },
                 whitelist,
             )
+            fix_plan_errors.extend(build_errors)
             planned_items, eco_fix_items = fix_plan_mod.split(fix_items)
             eco_items = [fix_plan_mod.render(item) for item in eco_fix_items]
+        if fix_plan_errors:
+            layer_errors.extend(fix_plan_errors)
         fix_plan_record = fix_plan_mod.plan_record(
             True,
             whitelist,
             source,
             planned_items,
             eco_fix_items,
-            wl_errors,
+            fix_plan_errors,
         )
     else:
         fix_plan_record = fix_plan_mod.plan_record(False, [], None, [], [], [])

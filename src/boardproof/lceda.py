@@ -7,6 +7,8 @@ import subprocess
 import tempfile
 from typing import Any
 
+from boardproof.layers import is_layer_id
+
 LCEDA_BIN = "lceda-pro"
 OPEN_TIMEOUT_S = 60.0
 INVOKE_TIMEOUT_MS = 180_000
@@ -316,6 +318,72 @@ def run_json(args: Sequence[str], timeout: float = 120.0) -> dict[str, Any]:
     return envelope
 
 
+_REQUIRED_LAYER_PRIMITIVE_KEYS: tuple[str, ...] = (
+    "pads",
+    "lines",
+    "arcs",
+    "polylines",
+    "fills",
+    "pours",
+    "poureds",
+)
+
+
+def _validate_pcb_geometry_layers(raw: dict[str, Any]) -> None:
+    """在采集入口 Python 侧校验 pcb_geometry 中所有图元层号必须为正整数 int（不做类型转换）。"""
+    pcb_geometry = raw.get("pcb_geometry")
+    if not isinstance(pcb_geometry, list):
+        return
+
+    geom_errors = raw.get("geometry_errors")
+    if not isinstance(geom_errors, list):
+        geom_errors = []
+        raw["geometry_errors"] = geom_errors
+
+    for pcb_idx, pcb in enumerate(pcb_geometry):
+        if not isinstance(pcb, dict):
+            continue
+        pcb_name = str(pcb.get("name") or f"PCB#{pcb_idx + 1}")
+
+        for prim_key in _REQUIRED_LAYER_PRIMITIVE_KEYS:
+            items = pcb.get(prim_key)
+            if not isinstance(items, list):
+                continue
+            for idx, item in enumerate(items):
+                if not isinstance(item, dict):
+                    continue
+                layer = item.get("layer")
+                if not is_layer_id(layer):
+                    geom_errors.append(
+                        f"PCB「{pcb_name}」{prim_key}[{idx}] 的 layer 必须为正整数 int：{layer!r}"
+                    )
+
+        vias = pcb.get("vias")
+        if isinstance(vias, list):
+            for idx, via in enumerate(vias):
+                if not isinstance(via, dict):
+                    continue
+                for layer_key in ("layer", "startLayer", "endLayer"):
+                    if layer_key in via and via[layer_key] is not None:
+                        lval = via[layer_key]
+                        if not is_layer_id(lval):
+                            geom_errors.append(
+                                f"PCB「{pcb_name}」vias[{idx}] 的 {layer_key} 必须为正整数 int：{lval!r}"
+                            )
+
+        regions = pcb.get("regions")
+        if isinstance(regions, list):
+            for idx, reg in enumerate(regions):
+                if not isinstance(reg, dict):
+                    continue
+                if "layer" in reg and reg["layer"] is not None:
+                    lval = reg["layer"]
+                    if not is_layer_id(lval):
+                        geom_errors.append(
+                            f"PCB「{pcb_name}」regions[{idx}] 的 layer 必须为正整数 int：{lval!r}"
+                        )
+
+
 def collect(project_root_path: Path) -> dict[str, Any]:
     """打开工程、执行一次采集脚本，并在 finally 中关闭本次会话；仅当服务由本次采集拉起时才停止服务。"""
     raw: dict[str, Any] = {
@@ -399,6 +467,7 @@ def collect(project_root_path: Path) -> dict[str, Any]:
                     invoke_val = invoke_resp.get("value")
                     if isinstance(invoke_val, dict):
                         raw = invoke_val
+                        _validate_pcb_geometry_layers(raw)
                     else:
                         raw["errors"].append("执行采集脚本失败：返回值 value 不是 JSON 对象")
     except LcedaError as exc:
