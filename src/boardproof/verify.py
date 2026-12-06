@@ -16,20 +16,20 @@ from boardproof.verdict_arbiter import Decision, Evidence, arbitrate
 SUPPORTED_EXTENSIONS: tuple[str, ...] = (".eprj2", ".eprj3")
 DEFAULT_OUT_DIR = "evidence_out"
 
-# L2–L8 尚未实现，按规则 A 全部列为必需但未执行层。
+# 默认档位下 L2–L6、L8 尚未实现，按规则 A 列为必需但未执行层；L7 默认非必需。
+# 严格模式下 L7 必需，--skip-llm 仅在严格模式下使其列入 not_run、结论最高 CONDITIONAL；待做 --profile 时实现。
 UNIMPLEMENTED_LAYERS: tuple[tuple[str, str], ...] = (
     ("L2", "ngspice 仿真"),
     ("L3", "降额"),
     ("L4", "爬电/电气间隙"),
     ("L5", "I²R 估算"),
     ("L6", "变异击杀率"),
-    ("L7", "多模型台账"),
     ("L8", "追溯证书"),
 )
 
 EVIDENCE_NOTE = (
-    "仅 L1（官方 ERC/DRC 与 BOM 最小门禁）已实现，L2–L8 尚未实现，"
-    "按规则 A 全部列为必需但未执行层。"
+    "仅 L1 已实现；L2–L6、L8 必需但未执行（规则 A）；"
+    "L7 默认非必需，严格模式下必需（严格模式待 --profile 实现）"
 )
 
 
@@ -100,10 +100,16 @@ def project_hash(root_dir_or_file: Path) -> str:
 
 
 def _build_unimplemented_layers() -> dict[str, dict[str, Any]]:
-    return {
-        code: {"status": "NOT_RUN", "required": True, "name": name}
-        for code, name in UNIMPLEMENTED_LAYERS
-    }
+    layers: dict[str, dict[str, Any]] = {}
+    for code, name in UNIMPLEMENTED_LAYERS:
+        if code == "L8":
+            layers["L7"] = {
+                "status": "NOT_RUN",
+                "required": False,
+                "name": "多模型台账",
+            }
+        layers[code] = {"status": "NOT_RUN", "required": True, "name": name}
+    return layers
 
 
 def _write_evidence_pack(
@@ -165,6 +171,7 @@ def run_verify(
         l1_not_run = {
             "status": "NOT_RUN",
             "reasons": [],
+            "conditionals": [],
             "summary": None,
             "cleanup": None,
         }
@@ -217,6 +224,13 @@ def run_verify(
     not_run = [f"{code} {name}" for code, name in UNIMPLEMENTED_LAYERS]
     if l1_result.status == "PASS":
         evidence = Evidence(l1_passed=True, not_run=not_run, min_kill_rate=None)
+    elif l1_result.status == "WARN":
+        evidence = Evidence(
+            l1_passed=True,
+            conditionals=list(l1_result.conditionals),
+            not_run=not_run,
+            min_kill_rate=None,
+        )
     elif l1_result.status == "FAIL":
         evidence = Evidence(
             l1_passed=False,
@@ -236,6 +250,7 @@ def run_verify(
     l1_layer = {
         "status": l1_result.status,
         "reasons": list(l1_result.reasons),
+        "conditionals": list(l1_result.conditionals),
         "summary": l1_result.summary,
         "cleanup": collected.get("cleanup"),
     }

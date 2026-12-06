@@ -173,18 +173,66 @@ def test_verify_l1_pass_is_conditional_with_unimplemented_layers(
     pack = json.loads(pack_path.read_text(encoding="utf-8"))
 
     expected_not_run = [f"[NOT_RUN] {code} {name}" for code, name in UNIMPLEMENTED_LAYERS]
-    assert len(expected_not_run) == 7
+    assert [code for code, _ in UNIMPLEMENTED_LAYERS] == ["L2", "L3", "L4", "L5", "L6", "L8"]
+    assert len(expected_not_run) == 6
     assert decision.verdict is Verdict.CONDITIONAL
     assert decision.reasons == expected_not_run
+    assert sum(1 for r in decision.reasons if r.startswith("[NOT_RUN]")) == 6
+    assert all("L7" not in reason for reason in decision.reasons)
     assert "[NOT_RUN] L2 ngspice 仿真" in decision.reasons
 
     assert pack["verdict"] == "CONDITIONAL"
     assert pack["blocking_reasons"] == expected_not_run
     assert pack["layers"]["L1"]["status"] == "PASS"
+    assert pack["layers"]["L1"]["conditionals"] == []
     assert pack["layers"]["L1"]["cleanup"] == {"session_close": "ok", "stop": "ok"}
     for code, _ in UNIMPLEMENTED_LAYERS:
         assert pack["layers"][code]["status"] == "NOT_RUN"
         assert pack["layers"][code]["required"] is True
+    assert pack["layers"]["L7"] == {
+        "status": "NOT_RUN",
+        "required": False,
+        "name": "多模型台账",
+    }
+    assert pack["project"]["unchanged"] is True
+
+    assert_call_sequence(calls_log)
+
+
+def test_verify_l1_warn_only_is_conditional(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    raw = make_raw(
+        schematics=[
+            {
+                "name": "Sch1",
+                "page": "P1",
+                "violations": [{"rule": "FloatingPin", "type": "warn"}],
+            }
+        ]
+    )
+    calls_log = install_stub_lceda(tmp_path, monkeypatch, raw=raw)
+    proj = make_eprj2(tmp_path)
+
+    decision, pack_path = run_verify(proj, tmp_path / "out")
+    pack = json.loads(pack_path.read_text(encoding="utf-8"))
+
+    expected_warn = "[L1] 原理图「Sch1/P1」存在 1 条 ERC/DRC 警告（FloatingPin(warn)）"
+    expected_not_run = [f"[NOT_RUN] {code} {name}" for code, name in UNIMPLEMENTED_LAYERS]
+
+    assert decision.verdict is Verdict.CONDITIONAL
+    assert decision.reasons == [expected_warn, *expected_not_run]
+    assert sum(1 for r in decision.reasons if r.startswith("[NOT_RUN]")) == 6
+    assert all("L7" not in reason for reason in decision.reasons)
+
+    assert pack["verdict"] == "CONDITIONAL"
+    assert pack["blocking_reasons"] == decision.reasons
+    assert pack["layers"]["L1"]["status"] == "WARN"
+    assert pack["layers"]["L1"]["reasons"] == []
+    assert pack["layers"]["L1"]["conditionals"] == [expected_warn]
+    assert pack["layers"]["L1"]["summary"]["schematic_violations"] == 0
+    assert pack["layers"]["L1"]["summary"]["schematic_warnings"] == 1
+    assert pack["layers"]["L7"]["required"] is False
     assert pack["project"]["unchanged"] is True
 
     assert_call_sequence(calls_log)
@@ -207,6 +255,23 @@ def test_verify_l1_pass_is_conditional_with_unimplemented_layers(
             "FAIL",
             "FloatingPin",
             id="schematic_violation",
+        ),
+        pytest.param(
+            make_raw(
+                pcbs=[
+                    {
+                        "name": "PCB1",
+                        "state": "failed",
+                        "totalCount": 1,
+                        "failedItems": 1,
+                        "violations": [{"ruleName": "Clearance"}],
+                    }
+                ]
+            ),
+            None,
+            "FAIL",
+            "Clearance",
+            id="pcb_failed",
         ),
         pytest.param(
             None,
@@ -243,6 +308,7 @@ def test_verify_blocked_scenarios_and_always_cleanup(
     assert decision.verdict is Verdict.BLOCKED
     assert pack["verdict"] == "BLOCKED"
     assert pack["layers"]["L1"]["status"] == expected_l1_status
+    assert pack["layers"]["L1"]["conditionals"] == []
     assert any("[L1]" in reason for reason in decision.reasons)
     assert any(expected_substr in reason for reason in decision.reasons)
     assert all("[NOT_RUN]" not in reason for reason in decision.reasons)

@@ -47,13 +47,61 @@ def test_all_pass():
     res = l1.judge(make_raw())
     assert res.status == "PASS"
     assert res.reasons == []
+    assert res.conditionals == []
     assert res.summary["stock_check"] == "NOT_RUN"
     assert res.summary["lceda_pro_version"] == "4.1.124"
     assert res.summary["schematic_pages"] == 1
     assert res.summary["schematic_violations"] == 0
+    assert res.summary["schematic_warnings"] == 0
     assert res.summary["pcb_count"] == 1
     assert res.summary["pcb_failed"] == 0
     assert res.summary["bom_rows"] == 1
+
+
+def test_schematic_warn_only_is_warn():
+    raw = make_raw(
+        schematics=[
+            {
+                "name": "Sch1",
+                "page": "P1",
+                "violations": [
+                    {"rule": "FloatingPin", "type": "warn"},
+                    {"rule": "UnconnectedWire", "type": "warn"},
+                ],
+            }
+        ]
+    )
+    res = l1.judge(raw)
+    assert res.status == "WARN"
+    assert res.reasons == []
+    assert res.conditionals == [
+        "[L1] 原理图「Sch1/P1」存在 2 条 ERC/DRC 警告（FloatingPin(warn)、UnconnectedWire(warn)）"
+    ]
+    assert res.summary["schematic_violations"] == 0
+    assert res.summary["schematic_warnings"] == 2
+
+
+def test_schematic_warn_and_error_mixed_is_fail():
+    raw = make_raw(
+        schematics=[
+            {
+                "name": "Sch1",
+                "page": "P1",
+                "violations": [
+                    {"rule": "FloatingPin", "type": "warn"},
+                    {"rule": "PowerShort", "type": "error"},
+                ],
+            }
+        ]
+    )
+    res = l1.judge(raw)
+    assert res.status == "FAIL"
+    assert res.conditionals == []
+    assert any("PowerShort(error)" in reason for reason in res.reasons)
+    assert all("FloatingPin" not in reason for reason in res.reasons)
+    assert all("警告" not in reason for reason in res.reasons)
+    assert res.summary["schematic_violations"] == 1
+    assert res.summary["schematic_warnings"] == 1
 
 
 @pytest.mark.parametrize(
@@ -65,12 +113,39 @@ def test_all_pass():
                     {
                         "name": "Sch1",
                         "page": "P1",
-                        "violations": [{"rule": "FloatingPin", "type": "warn"}],
+                        "violations": [{"rule": "MissingTypeRule"}],
                     }
                 ]
             ),
-            "FloatingPin(warn)",
-            id="schematic_warn_violation",
+            "MissingTypeRule(unknown)",
+            id="schematic_violation_missing_type",
+        ),
+        pytest.param(
+            make_raw(
+                schematics=[
+                    {
+                        "name": "Sch1",
+                        "page": "P1",
+                        "violations": [{"rule": "InfoRule", "type": "info"}],
+                    }
+                ]
+            ),
+            "InfoRule(info)",
+            id="schematic_violation_unknown_type",
+        ),
+        pytest.param(
+            make_raw(
+                schematics=[
+                    {
+                        "name": "Sch1",
+                        "page": "P1",
+                        "violations": [{"rule": "FloatingPin", "type": "warn"}],
+                    }
+                ],
+                bom_b64=None,
+            ),
+            "BOM 为空",
+            id="warn_with_empty_bom",
         ),
         pytest.param(
             make_raw(
@@ -132,7 +207,9 @@ def test_all_pass():
 def test_fail_cases(raw: dict[str, Any], expected_substr: str):
     res = l1.judge(raw)
     assert res.status == "FAIL"
+    assert res.conditionals == []
     assert any(expected_substr in reason for reason in res.reasons)
+    assert all("警告" not in reason for reason in res.reasons)
 
 
 @pytest.mark.parametrize(
@@ -163,6 +240,7 @@ def test_fail_cases(raw: dict[str, Any], expected_substr: str):
 def test_error_cases(raw: dict[str, Any], expected_substr: str):
     res = l1.judge(raw)
     assert res.status == "ERROR"
+    assert res.conditionals == []
     assert any(expected_substr in reason for reason in res.reasons)
 
 
@@ -170,8 +248,30 @@ def test_error_cases(raw: dict[str, Any], expected_substr: str):
 def test_non_dict_raw_is_error(bad_raw: Any):
     res = l1.judge(bad_raw)
     assert res.status == "ERROR"
+    assert res.conditionals == []
     assert res.summary["stock_check"] == "NOT_RUN"
+    assert res.summary["schematic_warnings"] == 0
     assert any("预期为 JSON 对象" in reason for reason in res.reasons)
+
+
+def test_warn_with_raw_errors_is_error():
+    raw = make_raw(
+        errors=["采集脚本异常"],
+        schematics=[
+            {
+                "name": "Sch1",
+                "page": "P1",
+                "violations": [{"rule": "FloatingPin", "type": "warn"}],
+            }
+        ],
+    )
+    res = l1.judge(raw)
+    assert res.status == "ERROR"
+    assert res.conditionals == []
+    assert any("采集脚本异常" in reason for reason in res.reasons)
+    assert all("FloatingPin" not in reason for reason in res.reasons)
+    assert res.summary["schematic_violations"] == 0
+    assert res.summary["schematic_warnings"] == 1
 
 
 def test_error_takes_precedence_over_fail():
@@ -181,13 +281,14 @@ def test_error_takes_precedence_over_fail():
             {
                 "name": "Sch1",
                 "page": "P1",
-                "violations": [{"rule": "PinCheck", "type": "warn"}],
+                "violations": [{"rule": "PinCheck", "type": "error"}],
             }
         ],
         bom_b64=None,
     )
     res = l1.judge(raw)
     assert res.status == "ERROR"
+    assert res.conditionals == []
     assert any("接口异常" in reason for reason in res.reasons)
-    assert any("PinCheck(warn)" in reason for reason in res.reasons)
+    assert any("PinCheck(error)" in reason for reason in res.reasons)
     assert any("BOM 为空" in reason for reason in res.reasons)

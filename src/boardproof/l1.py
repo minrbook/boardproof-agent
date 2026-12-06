@@ -1,9 +1,13 @@
-"""L1 证据层纯判定逻辑：官方 ERC/DRC 与 BOM 最小门禁（失败闭合）。"""
+"""L1 证据层纯判定逻辑：官方 ERC/DRC 与 BOM 最小门禁（失败闭合）。
+
+原理图仅存在 warn 级 ERC/DRC 提示时，L1 不算硬失败（状态为 WARN），而是将警告归入
+conditionals，使仲裁总结论最高为 CONDITIONAL、拿不到 VERIFIED，这与「VERIFIED 要求 L1 为 PASS」一致。
+"""
 
 import base64
 import binascii
 import csv
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import io
 from typing import Any, Literal
 
@@ -16,9 +20,10 @@ MAX_RULE_PREVIEW = 5
 class L1Result:
     """L1 层判定结果。"""
 
-    status: Literal["PASS", "FAIL", "ERROR"]
+    status: Literal["PASS", "WARN", "FAIL", "ERROR"]
     reasons: list[str]
     summary: dict[str, Any]
+    conditionals: list[str] = field(default_factory=list)
 
 
 def _is_int(value: Any) -> bool:
@@ -42,14 +47,15 @@ def _preview_rules(items: list[str]) -> str:
 
 
 def _judge_schematics(
-    schematics: Any, errors: list[str], fails: list[str]
-) -> tuple[int, int]:
+    schematics: Any, errors: list[str], fails: list[str], warns: list[str]
+) -> tuple[int, int, int]:
     if not isinstance(schematics, list):
         errors.append("[L1] 采集结果字段 schematics 类型错误（预期为列表）")
-        return 0, 0
+        return 0, 0, 0
 
     page_count = 0
     total_violations = 0
+    total_warnings = 0
     for idx, sch in enumerate(schematics, start=1):
         if not isinstance(sch, dict):
             errors.append(f"[L1] 第 {idx} 项原理图数据格式错误（预期为对象）")
@@ -69,26 +75,42 @@ def _judge_schematics(
         if not violations:
             continue
 
-        rule_tags: list[str] = []
-        valid_items = True
+        hard_tags: list[str] = []
+        warn_tags: list[str] = []
+        hard_count = 0
+        warn_count = 0
         for v in violations:
             if not isinstance(v, dict):
                 errors.append(f"[L1] 原理图「{sch_label}」违规项格式错误（预期为对象）")
-                valid_items = False
                 continue
             rule = str(v.get("rule") or "未知规则")
-            vtype = str(v.get("type") or "unknown")
-            rule_tags.append(f"{rule}({vtype})")
+            raw_type = v.get("type")
+            # 失败闭合：仅显式 type == "warn" 归为警告，其余（error/fatalError/未知/缺失）均按硬违规处理。
+            if isinstance(raw_type, str) and raw_type == "warn":
+                warn_count += 1
+                warn_tags.append(f"{rule}(warn)")
+            else:
+                hard_count += 1
+                vtype = raw_type.strip() if isinstance(raw_type, str) else ""
+                hard_tags.append(f"{rule}({vtype or 'unknown'})")
 
-        total_violations += len(violations)
-        if valid_items or rule_tags:
-            preview = _preview_rules(rule_tags)
+        total_violations += hard_count
+        total_warnings += warn_count
+
+        if hard_count:
+            preview = _preview_rules(hard_tags)
             detail = f"（{preview}）" if preview else ""
             fails.append(
-                f"[L1] 原理图「{sch_label}」存在 {len(violations)} 条 ERC/DRC 违规{detail}"
+                f"[L1] 原理图「{sch_label}」存在 {hard_count} 条 ERC/DRC 违规{detail}"
+            )
+        if warn_count:
+            preview = _preview_rules(warn_tags)
+            detail = f"（{preview}）" if preview else ""
+            warns.append(
+                f"[L1] 原理图「{sch_label}」存在 {warn_count} 条 ERC/DRC 警告{detail}"
             )
 
-    return page_count, total_violations
+    return page_count, total_violations, total_warnings
 
 
 def _judge_pcbs(pcbs: Any, errors: list[str], fails: list[str]) -> tuple[int, int]:
@@ -215,11 +237,12 @@ def _judge_bom(bom_b64: Any, errors: list[str], fails: list[str]) -> int:
 
 
 def judge(raw: dict[str, Any]) -> L1Result:
-    """根据采集到的原始结构化结果判定 L1 状态（优先级 ERROR > FAIL > PASS）。"""
+    """根据采集到的原始结构化结果判定 L1 状态（优先级 ERROR > FAIL > WARN > PASS）。"""
     empty_summary: dict[str, Any] = {
         "lceda_pro_version": None,
         "schematic_pages": 0,
         "schematic_violations": 0,
+        "schematic_warnings": 0,
         "pcb_count": 0,
         "pcb_failed": 0,
         "bom_rows": 0,
@@ -229,11 +252,13 @@ def judge(raw: dict[str, Any]) -> L1Result:
         return L1Result(
             status="ERROR",
             reasons=["[L1] 采集结果格式错误：预期为 JSON 对象"],
+            conditionals=[],
             summary=empty_summary,
         )
 
     errors: list[str] = []
     fails: list[str] = []
+    warns: list[str] = []
 
     missing_keys = [k for k in REQUIRED_RAW_KEYS if k not in raw]
     if missing_keys:
@@ -252,10 +277,10 @@ def judge(raw: dict[str, Any]) -> L1Result:
             for item in raw_errors:
                 errors.append(_prefix(str(item)))
 
-    sch_pages, sch_violations = (
-        _judge_schematics(raw.get("schematics"), errors, fails)
+    sch_pages, sch_violations, sch_warnings = (
+        _judge_schematics(raw.get("schematics"), errors, fails, warns)
         if "schematics" in raw
-        else (0, 0)
+        else (0, 0, 0)
     )
     pcb_count, pcb_failed = (
         _judge_pcbs(raw.get("pcbs"), errors, fails) if "pcbs" in raw else (0, 0)
@@ -279,6 +304,7 @@ def judge(raw: dict[str, Any]) -> L1Result:
         "lceda_pro_version": version,
         "schematic_pages": sch_pages,
         "schematic_violations": sch_violations,
+        "schematic_warnings": sch_warnings,
         "pcb_count": pcb_count,
         "pcb_failed": pcb_failed,
         "bom_rows": bom_rows,
@@ -286,7 +312,11 @@ def judge(raw: dict[str, Any]) -> L1Result:
     }
 
     if errors:
-        return L1Result(status="ERROR", reasons=[*errors, *fails], summary=summary)
+        return L1Result(
+            status="ERROR", reasons=[*errors, *fails], conditionals=[], summary=summary
+        )
     if fails:
-        return L1Result(status="FAIL", reasons=fails, summary=summary)
-    return L1Result(status="PASS", reasons=[], summary=summary)
+        return L1Result(status="FAIL", reasons=fails, conditionals=[], summary=summary)
+    if warns:
+        return L1Result(status="WARN", reasons=[], conditionals=warns, summary=summary)
+    return L1Result(status="PASS", reasons=[], conditionals=[], summary=summary)
