@@ -3,20 +3,37 @@
 import argparse
 
 from boardproof.doctor import run_doctor
+from boardproof.verdict_arbiter import Verdict
+from boardproof.verify import DEFAULT_OUT_DIR, run_verify
 
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="boardproof", description="BoardProof（板证）")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("doctor", help="检查 lceda-pro 与 ngspice 环境")
-    sub.add_parser("verify", help="验证 .eprj3 工程（尚未实现）")
+
+    verify_parser = sub.add_parser("verify", help="验证 .eprj2 / .eprj3 工程")
+    verify_parser.add_argument("project", help="工程文件（.eprj2 / .eprj3）或工程目录路径")
+    verify_parser.add_argument(
+        "--out",
+        default=DEFAULT_OUT_DIR,
+        metavar="DIR",
+        help=f"证据包输出目录（默认：{DEFAULT_OUT_DIR}）",
+    )
+
     args = parser.parse_args(argv)
 
     if args.command == "verify":
-        raise SystemExit("verify 尚未实现")
+        decision, pack_path = run_verify(args.project, args.out)
+        print(decision.verdict.value)
+        for reason in decision.reasons:
+            print(f"- {reason}")
+        print(f"证据包：{pack_path}")
+        if decision.verdict != Verdict.VERIFIED:
+            raise SystemExit(1)
+        return
 
-    # TODO(待定)：退出码数值待用户拍板，暂用 0 / 1。
-    decision = run_doctor()
+    decision = run_doctor(need_session=True)
     if decision is None:
         print("环境就绪：lceda-pro 与 ngspice 均可用")
         return
