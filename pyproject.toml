@@ -20,5 +20,8 @@ boardproof = "boardproof.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+boardproof = ["profiles/*.yaml"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

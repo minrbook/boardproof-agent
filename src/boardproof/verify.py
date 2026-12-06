@@ -1,4 +1,4 @@
-"""工程验证主流程：路径解析、前置检查、隔离副本采集、L1/L2 判定、仲裁与证据包落盘。"""
+"""工程验证主流程：路径解析、前置检查、隔离副本采集、L1/L2/L3 判定、仲裁与证据包落盘。"""
 
 import dataclasses
 from datetime import datetime
@@ -10,7 +10,7 @@ import shutil
 import tempfile
 from typing import Any
 
-from boardproof import l1, l2, lceda
+from boardproof import l1, l2, l3, lceda
 from boardproof.doctor import run_doctor
 from boardproof.verdict_arbiter import Decision, Evidence, arbitrate
 
@@ -18,11 +18,11 @@ SUPPORTED_EXTENSIONS: tuple[str, ...] = (".eprj2", ".eprj3")
 DEFAULT_OUT_DIR = "evidence_out"
 L1_LAYER_LABEL = "L1 官方 ERC/DRC"
 L2_LAYER_LABEL = "L2 ngspice 仿真"
+L3_LAYER_LABEL = "L3 降额"
 
-# 默认档位下 L3–L6、L8 尚未实现，按规则 A 列为必需但未执行层；L7 默认非必需。
+# 默认档位下 L4–L6、L8 尚未实现，按规则 A 列为必需但未执行层；L7 默认非必需。
 # 严格模式下 L7 必需，--skip-llm 仅在严格模式下使其列入 not_run、结论最高 CONDITIONAL；待做 --profile 时实现。
 UNIMPLEMENTED_LAYERS: tuple[tuple[str, str], ...] = (
-    ("L3", "降额"),
     ("L4", "爬电/电气间隙"),
     ("L5", "I²R 估算"),
     ("L6", "变异击杀率"),
@@ -30,7 +30,7 @@ UNIMPLEMENTED_LAYERS: tuple[tuple[str, str], ...] = (
 )
 
 EVIDENCE_NOTE = (
-    "已实现 L1、L2；L3–L6、L8 必需但未执行（规则 A）；"
+    "已实现 L1、L2、L3；L4–L6、L8 必需但未执行（规则 A）；"
     "L7 默认非必需，严格模式下必需（严格模式待 --profile 实现）"
 )
 
@@ -123,6 +123,7 @@ def _write_evidence_pack(
     lceda_pro_version: str | None,
     l1_layer: dict[str, Any],
     l2_layer: dict[str, Any],
+    l3_layer: dict[str, Any],
     decision: Decision,
 ) -> Path:
     now = datetime.now().astimezone()
@@ -132,7 +133,7 @@ def _write_evidence_pack(
     pack_path = (pack_dir / "trust_evidence_pack.json").resolve()
 
     pack: dict[str, Any] = {
-        "schema_version": 4,
+        "schema_version": 5,
         "generated_at": now.isoformat(timespec="seconds"),
         "project": {
             "path": str(project_path),
@@ -147,6 +148,7 @@ def _write_evidence_pack(
         "layers": {
             "L1": l1_layer,
             "L2": l2_layer,
+            "L3": l3_layer,
             **_build_unimplemented_layers(),
         },
         "verdict": decision.verdict.value,
@@ -176,12 +178,13 @@ def run_verify(
     # 前置检查：verify 自行启动会话，要求 lceda-pro 与 ngspice 均可用。
     env_decision = run_doctor(need_session=False, tools=("lceda-pro", "ngspice"))
     if env_decision is not None:
-        # 环境前置失败时 L1、L2 与未实现层均未执行，一并列入 not_run。
+        # 环境前置失败时 L1、L2、L3 与未实现层均未执行，一并列入 not_run。
         env_decision = dataclasses.replace(
             env_decision,
             not_run=[
                 L1_LAYER_LABEL,
                 L2_LAYER_LABEL,
+                L3_LAYER_LABEL,
                 *(f"{code} {name}" for code, name in UNIMPLEMENTED_LAYERS),
             ],
         )
@@ -199,6 +202,13 @@ def run_verify(
             "name": "ngspice 仿真",
             "reasons": [],
         }
+        l3_not_run = {
+            "status": "NOT_RUN",
+            "required": True,
+            "name": "降额",
+            "reasons": [],
+            "conditionals": [],
+        }
         pack_path = _write_evidence_pack(
             out_dir=out_dir,
             project_path=project_path,
@@ -208,11 +218,12 @@ def run_verify(
             lceda_pro_version=None,
             l1_layer=l1_not_run,
             l2_layer=l2_not_run,
+            l3_layer=l3_not_run,
             decision=env_decision,
         )
         return env_decision, pack_path
 
-    # 解析 L2 断言文件路径：未显式传入时默认查找工程目录下 acceptance_spec.yaml，缺失则交由 L2 判 ERROR。
+    # 解析验收规格文件路径：未显式传入时默认查找工程目录下 acceptance_spec.yaml，缺失则交由 L2/L3 判 ERROR。
     resolved_spec_path: Path | None
     if spec_path is not None:
         resolved_spec_path = Path(spec_path).expanduser().resolve()
@@ -266,6 +277,11 @@ def run_verify(
         resolved_spec_path,
         raw_dict.get("enet_errors"),
     )
+    l3_result = l3.run(
+        raw_dict.get("enet"),
+        resolved_spec_path,
+        l2_result,
+    )
     sha256_after = project_hash(hash_target)
 
     l1_passed = l1_result.status in ("PASS", "WARN")
@@ -282,6 +298,14 @@ def run_verify(
         blockers.extend(l2_result.reasons)
     elif l2_result.status == "ERROR":
         layer_errors.extend(l2_result.reasons)
+
+    if l3_result.status == "FAIL":
+        blockers.extend(l3_result.reasons)
+        conditionals.extend(l3_result.conditionals)
+    elif l3_result.status == "WARN":
+        conditionals.extend(l3_result.conditionals)
+    elif l3_result.status == "ERROR":
+        layer_errors.extend(l3_result.reasons)
 
     not_run = [f"{code} {name}" for code, name in UNIMPLEMENTED_LAYERS]
     evidence = Evidence(
@@ -308,6 +332,14 @@ def run_verify(
         "reasons": list(l2_result.reasons),
         **l2_result.details,
     }
+    l3_layer = {
+        "status": l3_result.status,
+        "required": True,
+        "name": "降额",
+        "reasons": list(l3_result.reasons),
+        "conditionals": list(l3_result.conditionals),
+        **l3_result.details,
+    }
     pack_path = _write_evidence_pack(
         out_dir=out_dir,
         project_path=project_path,
@@ -317,6 +349,7 @@ def run_verify(
         lceda_pro_version=l1_result.summary.get("lceda_pro_version"),
         l1_layer=l1_layer,
         l2_layer=l2_layer,
+        l3_layer=l3_layer,
         decision=decision,
     )
     return decision, pack_path

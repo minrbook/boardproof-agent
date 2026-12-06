@@ -1,0 +1,182 @@
+profile_schema_version: 1
+name: desktop
+reference:
+  document: "NASA/TP—2003–212242, EEE-INST-002: Instructions for EEE Parts Selection, Screening, Qualification, and Derating (May 2003, Incorporated Addendum 1, April 2008)"
+  url: "https://nepp.nasa.gov/docuploads/FFB52B88-36AE-4378-A05B2C084B5EE2CC/EEE-INST-002_add1.pdf"
+  sha256: "4bd84c11401d51613911a4cdfd4afaacefc113e7b538fd86b2a60f99afa1d3dd"
+  page_note: "pdf_page 指上述 PDF 下载本的物理页（共 338 页）"
+
+boundary: absolute
+boundary_note:
+  source:
+    document: "NASA/TP—2003–212242"
+    table: "§6.5 Derating"
+    pdf_page: 15
+    section_page: "Section 1 Page 8 of 12"
+  desktop_choice: "B：超过厂家绝对额定（应力比 > 1.0）为阻断；超过降额限但不超过额定为灰区（结论最高 CONDITIONAL）。原文 §6.5（PDF 第 15 页）要求 shall 按 Table 4 降额，未定义灰区；EEE-INST-002 面向空间飞行，桌面指示板直接当硬阻断过严"
+
+ambient_c:
+  value: 40
+  source:
+    document: "NASA/TP—2003–212242"
+    table: "无（原文未给桌面/室内环境温度）"
+    pdf_page: 15
+    section_page: "Section 1 Page 8 of 12"
+    note: "原文无此值"
+  desktop_choice: "E：原文未给普通桌面/室内环境温度；取 40°C，高于典型室内 20–25°C，为机壳内温升留余量"
+
+resistor:
+  power:
+    factor: 0.60
+    source:
+      document: "NASA/TP—2003–212242"
+      table: "Section R2 Table 4 RESISTOR DERATING REQUIREMENTS，RM 行（Fixed, Film, Chip, ER），注 1"
+      pdf_page: 256
+      section_page: "Page 24 of 24"
+  power_temperature:
+    t1_c: 70
+    t2_c: 118
+    source:
+      document: "NASA/TP—2003–212242"
+      table: "Section R2 Table 4 RESISTOR DERATING REQUIREMENTS，RM 行（Fixed, Film, Chip, ER），T1/T2 与注 1（高于 T1 从 T1 功率线性降到 T2 零功率）"
+      pdf_page: 256
+      section_page: "Page 24 of 24"
+  voltage:
+    factor: 0.80
+    sqrt_power_resistance: true
+    source:
+      document: "NASA/TP—2003–212242"
+      table: "Section R2 Table 4 RESISTOR DERATING REQUIREMENTS，RM 行（Fixed, Film, Chip, ER），电压系数与注 2（取 0.8×额定电压与 √(降额功率×R) 较小者）"
+      pdf_page: 256
+      section_page: "Page 24 of 24"
+
+capacitor:
+  voltage:
+    factor: 0.60
+    source:
+      document: "NASA/TP—2003–212242"
+      table: "Section C1 Table 4 CAPACITOR DERATING REQUIREMENTS，Ceramic 行（CCR, CKS, CKR, CDR），注 1"
+      pdf_page: 44
+      section_page: "Page 23 of 23"
+  max_ambient:
+    value: 110
+    source:
+      document: "NASA/TP—2003–212242"
+      table: "Section C1 Table 4 CAPACITOR DERATING REQUIREMENTS，Ceramic 行（CCR, CKS, CKR, CDR），Temperature 110°C"
+      pdf_page: 44
+      section_page: "Page 23 of 23"
+  low_voltage_min_rating:
+    enabled: false
+    below_v: 10
+    min_rated_v: 100
+    source:
+      document: "NASA/TP—2003–212242"
+      table: "Section C1 Table 4 CAPACITOR DERATING REQUIREMENTS，Ceramic 行注 2「For low-voltage applications (<10 Vdc), parts shall be rated at least 100 Vdc for styles CCR, CKR, CDR」"
+      pdf_page: 44
+      section_page: "Page 23 of 23"
+    desktop_choice: "A：桌面 profile 不采用该硬条件。它是空间用低压陶瓷的附加选型要求；案例 1 用 25V 电容，5V/25V=0.20 已低于 0.60，但达不到 100V，若作阻断会误判健康基线。严格 profile 按原文启用"
+
+led:
+  desktop_choice: "F：原文 Table 4 无 LED 专行；按最接近的 General Purpose 二极管行（LED 在 Section S1 Table 2A 列为二极管类型，PDF 第 262 页）取 If 0.50、PIV 0.70、Pd 0.50；手册缺 Tjmax 与热阻，结温项记未检，另检查环境温度不超过器件工作温度上限（85°C）"
+  forward_current:
+    factor: 0.50
+    source:
+      document: "NASA/TP—2003–212242"
+      table: "Section S1 Table 4 DIODE DERATING REQUIREMENTS，General Purpose/Rectifier/Switching/Pin/Schottky/Thyristors 行 Forward Current"
+      pdf_page: 270
+      section_page: "Page 12 of 13"
+  reverse_voltage:
+    factor: 0.70
+    source:
+      document: "NASA/TP—2003–212242"
+      table: "Section S1 Table 4 DIODE DERATING REQUIREMENTS，General Purpose/Rectifier/Switching/Pin/Schottky/Thyristors 行 PIV"
+      pdf_page: 270
+      section_page: "Page 12 of 13"
+  power:
+    factor: 0.50
+    source:
+      document: "NASA/TP—2003–212242"
+      table: "Section S1 Table 4 DIODE DERATING REQUIREMENTS，General Purpose/Rectifier/Switching/Pin/Schottky/Thyristors 行 Power"
+      pdf_page: 270
+      section_page: "Page 12 of 13"
+  junction_temperature:
+    factor: 0.80
+    cap_c: 125
+    below_rated_c: 40
+    if_missing: unchecked
+    source:
+      document: "NASA/TP—2003–212242"
+      table: "Section S1 Table 4 DIODE DERATING REQUIREMENTS，General Purpose/Rectifier/Switching/Pin/Schottky/Thyristors 行 Maximum Junction Temperature 0.80 及注 1「Do not exceed Tj = 125 °C or 40 °C below the manufacturer's maximum rating, whichever is lower」"
+      pdf_page: 270
+      section_page: "Page 12 of 13"
+  ambient_check:
+    enabled: true
+    source:
+      document: "NASA/TP—2003–212242"
+      table: "无（原文按结温；此项为桌面替代检查）"
+      pdf_page: 270
+      section_page: "Page 12 of 13"
+    desktop_choice: "F：以器件工作温度上限检查环境温度，替代无法核算的结温；不把 Tjmax−40°C 套到 Topr 上"
+
+linear_regulator:
+  note: "G：U1 为塑封商品器件，按 Section M4 PEMs 取值（输出电流 0.70、结温 0.70 或 85°C 较低者、输入电压 0.80）"
+  input_voltage:
+    factor: 0.80
+    basis: recommended
+    source:
+      document: "NASA/TP—2003–212242"
+      table: "Section M4 Table 4 DERATING REQUIREMENTS FOR PEMs，Maximum Input Voltage，线性/混合信号列"
+      pdf_page: 213
+      section_page: "Page 10 of 10"
+    desktop_choice: "C：应力比 1.0 的分母取极限参数 18V；降额分母取推荐工作条件 12V（0.80×12=9.6V），比 0.80×18V 更保守、更贴近 recommended operating conditions"
+  output_current:
+    factor: 0.70
+    source:
+      document: "NASA/TP—2003–212242"
+      table: "Section M4 Table 4 DERATING REQUIREMENTS FOR PEMs，Maximum Output Current，线性/混合信号列"
+      pdf_page: 213
+      section_page: "Page 10 of 10"
+  junction_temperature:
+    factor: 0.70
+    cap_c: 85
+    source:
+      document: "NASA/TP—2003–212242"
+      table: "Section M4 Table 4 DERATING REQUIREMENTS FOR PEMs，Maximum Operating Junction Temperature「0.7 or 85 °C (whichever is lesser)」"
+      pdf_page: 213
+      section_page: "Page 10 of 10"
+  vin_vout:
+    factor: 0.90
+    source:
+      document: "NASA/TP—2003–212242"
+      table: "Section M3 Table 4 MICROCIRCUIT DERATING REQUIREMENTS 注 1「For voltage regulators, derate VIN - VOUT to 0.9」"
+      pdf_page: 201
+      section_page: "Page 15 of 15"
+      note: "M4 表未单列此项，借用 M3 注 1；分母取手册给出的最大输入输出差"
+
+connector:
+  voltage:
+    dwv_fraction: 0.25
+    working_fraction: 0.75
+    mode: dwv_only
+    source:
+      document: "NASA/TP—2003–212242"
+      table: "Section C2 Table 5 CONNECTOR DERATING REQUIREMENTS，Operating Voltage 及注 1"
+      pdf_page: 100
+      section_page: "Page 54 of 54"
+    desktop_choice: "D：厂家图纸只给耐压 500V AC，未给额定工作电压（250V 仅见商品页），按 25%×500V=125V 降额；应力比 1.0 的分母用额定工作电压 250V"
+  current:
+    mode: manufacturer_rating
+    factor: 1.0
+    source:
+      document: "NASA/TP—2003–212242"
+      table: "Section C2 Table 5 CONNECTOR DERATING REQUIREMENTS，Contact Current 及注 2（原文要求按 Section W1 Table 4A 成束导线载流，PDF 第 335 页）"
+      pdf_page: 100
+      section_page: "Page 54 of 54"
+    desktop_choice: "D：W1 Table 4A 基于 70°C、硬真空与 200°C 级导线，案例未规定线规；桌面按厂家额定电流 3A 检查"
+  temperature:
+    derate_c: 25
+    source:
+      document: "NASA/TP—2003–212242"
+      table: "Section C2 Table 5 CONNECTOR DERATING REQUIREMENTS，Temperature「Rated maximum temperature, less 25°C」"
+      pdf_page: 100
+      section_page: "Page 54 of 54"

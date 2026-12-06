@@ -42,3 +42,87 @@ l2:
       n: 2                            # 通用参数：N=1 时 IS 过小被 ngspice 截断（实测 Vf 仅 1.50V）
       generic: true
       note: 通用二极管模型，参数为通用/理想设定，不引用厂商数据
+
+l3:
+  note: 回落额定值表；判定时先读立创库属性，读不到才用本表。值与出处来自本地核对的厂家手册，手册 PDF 不入库。
+  parts:
+    J1:
+      category: connector
+      ratings:
+        current_a:
+          value: 3
+          source: {document: "XFCN PZ254V-11-XX 图纸 REV A1（2024.06.11）", url: "https://datasheet.lcsc.com/datasheet/pdf/3b85a1cdf6ed945f2e278f00c1e42442.pdf?productCode=C492401", location: "SPECIFICATIONS 第 1 条 Current rating: 3A"}
+        dwv_v:
+          value: 500
+          source: {document: "XFCN PZ254V-11-XX 图纸 REV A1（2024.06.11）", url: "https://datasheet.lcsc.com/datasheet/pdf/3b85a1cdf6ed945f2e278f00c1e42442.pdf?productCode=C492401", location: "SPECIFICATIONS 第 4 条 Withstanding voltage 500V AC / minute"}
+        voltage_working_v:
+          value: 250
+          source: {document: "立创商城商品页 C492401", url: "https://www.lcsc.com/product-detail/C492401.html", location: "Voltage Rating (Max) 250V；厂家图纸未载额定工作电压，仅商品页"}
+        temp_max_c:
+          value: 105
+          source: {document: "XFCN PZ254V-11-XX 图纸 REV A1（2024.06.11）", url: "https://datasheet.lcsc.com/datasheet/pdf/3b85a1cdf6ed945f2e278f00c1e42442.pdf?productCode=C492401", location: "SPECIFICATIONS 工作温度 -40℃~+105℃"}
+    C1: &cap_c15850
+      category: capacitor
+      ratings:
+        voltage_v:
+          value: 25
+          source: {document: "Samsung CL21A106KAYNNNE Reference Sheet（Issued JUN.02.2023）", url: "https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/5545/CL21A106KAYNNNE%20Spec.pdf", location: "首页 A.⑥ Rated Voltage 25V"}
+        temp_max_c:
+          value: 85
+          source: {document: "Samsung CL21A106KAYNNNE Reference Sheet（Issued JUN.02.2023）", url: "https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/5545/CL21A106KAYNNNE%20Spec.pdf", location: "C. Temperature Characteristics：X5R -55℃~85℃"}
+    C2: *cap_c15850
+    U1:
+      category: linear_regulator
+      ratings:
+        vin_abs_max_v:
+          value: 18
+          source: {document: "YONGYUTAI《AMS1117 Series》（立创 C2891839 托管）", url: "https://datasheet.lcsc.com/datasheet/pdf/ddbbc37dcbbbc36d3e2c52e5e7c691bd.pdf?productCode=C2891839", location: "第 2 页 極限參數：輸入工作電壓 Vin 18V"}
+        vin_recommended_v:
+          value: 12
+          source: {document: "YONGYUTAI《AMS1117 Series》（立创 C2891839 托管）", url: "https://datasheet.lcsc.com/datasheet/pdf/ddbbc37dcbbbc36d3e2c52e5e7c691bd.pdf?productCode=C2891839", location: "第 2 页 推薦工作條件：輸入電壓 Vin 12V"}
+        iout_max_a:
+          value: 1
+          source: {document: "YONGYUTAI《AMS1117 Series》（立创 C2891839 托管）", url: "https://datasheet.lcsc.com/datasheet/pdf/ddbbc37dcbbbc36d3e2c52e5e7c691bd.pdf?productCode=C2891839", location: "第 1 页 概述「輸出電流達到 1A」；第 3 页电气特性条件 0≤IOUT≤1A"}
+        vin_vout_max_v:
+          value: 10
+          source: {document: "YONGYUTAI《AMS1117 Series》（立创 C2891839 托管）", url: "https://datasheet.lcsc.com/datasheet/pdf/ddbbc37dcbbbc36d3e2c52e5e7c691bd.pdf?productCode=C2891839", location: "第 3 页 電氣特性 基準電壓 Vref 测试条件 1.4V≤VIN-VOUT≤10V（手册给出的最大输入输出差）"}
+        tj_operating_max_c:
+          value: 125
+          source: {document: "YONGYUTAI《AMS1117 Series》（立创 C2891839 托管）", url: "https://datasheet.lcsc.com/datasheet/pdf/ddbbc37dcbbbc36d3e2c52e5e7c691bd.pdf?productCode=C2891839", location: "第 2 页 推薦工作條件：工作結溫範圍 -40~+125℃"}
+        tj_abs_max_c:
+          value: 150
+          source: {document: "YONGYUTAI《AMS1117 Series》（立创 C2891839 托管）", url: "https://datasheet.lcsc.com/datasheet/pdf/ddbbc37dcbbbc36d3e2c52e5e7c691bd.pdf?productCode=C2891839", location: "第 2 页 極限參數：工作結溫範圍 Tj 150℃"}
+        theta_ja_c_per_w:
+          value: 120
+          source: {document: "YONGYUTAI《AMS1117 Series》（立创 C2891839 托管）", url: "https://datasheet.lcsc.com/datasheet/pdf/ddbbc37dcbbbc36d3e2c52e5e7c691bd.pdf?productCode=C2891839", location: "第 4 页 熱阻係數（無散熱片）SOT223-3L 典型值 120℃/W"}
+        iq_max_a:
+          value: 0.010
+          source: {document: "YONGYUTAI《AMS1117 Series》（立创 C2891839 托管）", url: "https://datasheet.lcsc.com/datasheet/pdf/ddbbc37dcbbbc36d3e2c52e5e7c691bd.pdf?productCode=C2891839", location: "第 3 页 靜態電流 Iq 最大值 10mA（4.25V≤VIN≤6.5V）"}
+    D1:
+      category: led
+      ratings:
+        if_max_a:
+          value: 0.025
+          source: {document: "KENTO KT-0603R 承认书 A.0（2018-12-06）", url: "https://datasheet.lcsc.com/datasheet/pdf/011ec3e8cb1e825f6961d29bc4db4c7a.pdf?productCode=C2286", location: "第 3 页 表 4 最大绝对额定值：直流正向电流 25mA（Ta=25℃）"}
+        vr_max_v:
+          value: 5
+          source: {document: "KENTO KT-0603R 承认书 A.0（2018-12-06）", url: "https://datasheet.lcsc.com/datasheet/pdf/011ec3e8cb1e825f6961d29bc4db4c7a.pdf?productCode=C2286", location: "第 3 页 表 4：反向电压 5V"}
+        pd_max_w:
+          value: 0.040
+          source: {document: "KENTO KT-0603R 承认书 A.0（2018-12-06）", url: "https://datasheet.lcsc.com/datasheet/pdf/011ec3e8cb1e825f6961d29bc4db4c7a.pdf?productCode=C2286", location: "第 3 页 表 4：功耗 40mW"}
+        temp_max_c:
+          value: 85
+          source: {document: "KENTO KT-0603R 承认书 A.0（2018-12-06）", url: "https://datasheet.lcsc.com/datasheet/pdf/011ec3e8cb1e825f6961d29bc4db4c7a.pdf?productCode=C2286", location: "第 3 页 表 4：工作温度 -40~+85℃"}
+      # D1 手册无 Tjmax 与热阻：不填 tj_max_c / theta_ja_c_per_w，L3 记为未检（不编造、不默认通过）
+    R1:
+      category: resistor
+      ratings:
+        power_w:
+          value: 0.1
+          source: {document: "UNI-ROYAL Thick Film Chip Resistors Data Sheet V.3（Feb.12,2019）", url: "https://datasheet.lcsc.com/datasheet/pdf/0a975aaa49b7c97f38a963127be4a823.pdf?productCode=C21190", location: "第 4 页 Power Rating at 70℃，0603 行 1/10W"}
+        voltage_max_v:
+          value: 75
+          source: {document: "UNI-ROYAL Thick Film Chip Resistors Data Sheet V.3（Feb.12,2019）", url: "https://datasheet.lcsc.com/datasheet/pdf/0a975aaa49b7c97f38a963127be4a823.pdf?productCode=C21190", location: "第 5 页 表 7 Ratings，0603 Max. Working Voltage 75V"}
+        temp_max_c:
+          value: 155
+          source: {document: "UNI-ROYAL Thick Film Chip Resistors Data Sheet V.3（Feb.12,2019）", url: "https://datasheet.lcsc.com/datasheet/pdf/0a975aaa49b7c97f38a963127be4a823.pdf?productCode=C21190", location: "第 5 页 第 9 节 工作温度 -55℃~+155℃"}
