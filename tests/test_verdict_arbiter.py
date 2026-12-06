@@ -11,6 +11,7 @@ SIGNALS = [
     ("blockers", ["ERC 报错 2"], Verdict.BLOCKED),
     ("eco_items", ["移动板框 J1"], Verdict.HOLD_FOR_HUMAN_ECO),
     ("conditionals", ["STOCK_UNVERIFIED"], Verdict.CONDITIONAL),
+    ("not_run", ["L2 ngspice 仿真"], Verdict.CONDITIONAL),
 ]
 
 
@@ -28,8 +29,10 @@ def test_verified_when_nothing_triggers():
     assert decision.reasons == []
 
 
-def test_verified_when_self_test_not_required():
-    assert arbitrate(Evidence(l1_passed=True)).verdict is Verdict.VERIFIED
+def test_verified_when_self_test_not_required_and_not_run_empty():
+    decision = arbitrate(Evidence(l1_passed=True, not_run=[]))
+    assert decision.verdict is Verdict.VERIFIED
+    assert decision.reasons == []
 
 
 @pytest.mark.parametrize("flags", list(product([False, True], repeat=len(SIGNALS))))
@@ -143,3 +146,95 @@ def test_input_lists_are_not_mutated():
     blockers, eco, errors = ["b"], ["e"], ["L3 崩溃"]
     arbitrate(Evidence(blockers=blockers, eco_items=eco, layer_errors=errors, l1_passed=True))
     assert blockers == ["b"] and eco == ["e"] and errors == ["L3 崩溃"]
+
+
+def test_not_run_alone_is_conditional():
+    decision = arbitrate(
+        Evidence(
+            min_kill_rate=1.0,
+            kill_rate=1.0,
+            not_run=["L2 ngspice 仿真", "L5 I²R 估算"],
+            l1_passed=True,
+        )
+    )
+    assert decision.verdict is Verdict.CONDITIONAL
+    assert decision.reasons == [
+        "[NOT_RUN] L2 ngspice 仿真",
+        "[NOT_RUN] L5 I²R 估算",
+    ]
+
+
+def test_not_run_without_blockers_is_conditional_after_conditionals():
+    conditionals = ["仿真 HOLD", "模型分歧"]
+    not_run = ["L2 ngspice 仿真", "L5 I²R 估算"]
+    decision = arbitrate(
+        Evidence(
+            min_kill_rate=1.0,
+            kill_rate=1.0,
+            conditionals=conditionals,
+            not_run=not_run,
+            l1_passed=True,
+        )
+    )
+    assert decision.verdict is Verdict.CONDITIONAL
+    assert decision.reasons == [
+        "仿真 HOLD",
+        "模型分歧",
+        "[NOT_RUN] L2 ngspice 仿真",
+        "[NOT_RUN] L5 I²R 估算",
+    ]
+    assert conditionals == ["仿真 HOLD", "模型分歧"]
+    assert not_run == ["L2 ngspice 仿真", "L5 I²R 估算"]
+
+
+def test_not_run_with_blockers_is_blocked_without_not_run_reasons():
+    decision = arbitrate(
+        Evidence(
+            blockers=["ERC 报错 2"],
+            not_run=["L2 ngspice 仿真"],
+            l1_passed=True,
+        )
+    )
+    assert decision.verdict is Verdict.BLOCKED
+    assert decision.reasons == ["ERC 报错 2"]
+    assert all("[NOT_RUN]" not in r for r in decision.reasons)
+
+
+def test_not_run_empty_and_all_passed_is_verified():
+    decision = arbitrate(
+        Evidence(
+            min_kill_rate=1.0,
+            kill_rate=1.0,
+            not_run=[],
+            l1_passed=True,
+        )
+    )
+    assert decision.verdict is Verdict.VERIFIED
+    assert decision.reasons == []
+
+
+def test_not_run_with_eco_holds_for_human():
+    decision = arbitrate(
+        Evidence(
+            eco_items=["移动板框 J1"],
+            not_run=["L2 ngspice 仿真"],
+            l1_passed=True,
+        )
+    )
+    assert decision.verdict is Verdict.HOLD_FOR_HUMAN_ECO
+    assert decision.reasons == ["移动板框 J1"]
+
+
+def test_not_run_with_missing_kill_rate_is_unverified_checker():
+    decision = arbitrate(
+        Evidence(
+            min_kill_rate=1.0,
+            kill_rate=None,
+            not_run=["L2 ngspice 仿真"],
+            l1_passed=True,
+        )
+    )
+    assert decision.verdict is Verdict.UNVERIFIED_CHECKER
+    assert len(decision.reasons) == 1
+    assert "UNVERIFIED_CHECKER" in decision.reasons[0]
+    assert all("[NOT_RUN]" not in r for r in decision.reasons)

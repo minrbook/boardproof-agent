@@ -4,6 +4,10 @@
 ``conditionals`` 贡献灰区项，因此永远无法推翻 BLOCKED 等红牌，任何档位
 也不得把模型意见升为 BLOCKED。
 
+规则 A（必需层未执行）：``not_run`` 非空时结论最高为 CONDITIONAL，并把未执行层
+以 ``[NOT_RUN] `` 前缀附在 CONDITIONAL 原因末尾（``conditionals`` 在前）；若存在
+更高优先级的红牌或人工 ECO，则保持原结论与原原因不变。
+
 TODO(待定)：``--skip-llm`` 的结论上限、未给 ``--models`` 时 L7 的行为尚未拍板，
 本模块不处理。
 """
@@ -31,6 +35,7 @@ class Evidence:
     blockers: list[str] = field(default_factory=list)  # 确定性硬伤（§2.3 第 3 条）
     eco_items: list[str] = field(default_factory=list)  # 越界修复的人工 ECO 清单
     conditionals: list[str] = field(default_factory=list)  # 灰区项（§2.3 第 5 条）
+    not_run: list[str] = field(default_factory=list)  # 必需但未执行的层（规则 A）
     # 失败闭合：未给出 L1 结果视为未 PASS；确定性层 ERROR 并入阻断原因。
     l1_passed: bool = False
     layer_errors: list[str] = field(default_factory=list)
@@ -76,7 +81,8 @@ def arbitrate(evidence: Evidence) -> Decision:
     if evidence.eco_items:
         return Decision(Verdict.HOLD_FOR_HUMAN_ECO, list(evidence.eco_items))
 
-    if evidence.conditionals:
-        return Decision(Verdict.CONDITIONAL, list(evidence.conditionals))
+    if evidence.conditionals or evidence.not_run:
+        not_run = [f"[NOT_RUN] {item}" for item in evidence.not_run]
+        return Decision(Verdict.CONDITIONAL, [*evidence.conditionals, *not_run])
 
     return Decision(Verdict.VERIFIED, [])
