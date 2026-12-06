@@ -16,21 +16,20 @@ BoardProof（板证）不是「AI 画板」工具，而是给 AI 或人工生成
 
 ## 放行结论
 
-总放行结论由硬编码仲裁器按优先级判定，大模型无权覆盖。五种结论如下：
+总放行结论由硬编码仲裁器按优先级判定，共六态。大模型无权覆盖红牌，任何档位也不得把模型意见升为 `BLOCKED`。
 
 | 结论 | 含义 |
 | :--- | :--- |
-| `VERIFIED` | 验证通过：环境就绪，官方 CLI ERC/DRC 为 0 且制造包非空，确定性硬门禁与必填仿真断言通过，检查器自证达标；可进入打样前的人工终审。 |
-| `CONDITIONAL` | 带条件放行：无硬伤阻断，但仍有待确认事项，例如仿真因缺模型或未收敛而持有、降额落在需签核区间、可选 I²R 超预警、多模型存在未裁决分歧、BOM 未能核验实时库存，或未执行语义审查。 |
-| `BLOCKED` | 确定性硬伤阻断，禁止打样。例如官方 ERC/DRC 报错、制造包缺失、BOM 缺立创编号或关键件缺货、爬电/间隙低于用户提供的阈值、器件应力超过绝对额定上限等。不得被仿真通过或模型好评覆盖。 |
+| `ENV_NOT_READY` | 环境前置阻断：例如 `lceda-pro doctor` 失败或路径校验失败。拒绝运行，不伪造通过项。 |
+| `UNVERIFIED_CHECKER` | 检查器自证未达标：故障注入/变异击杀率低于配置要求，或要求自证但未产出击杀率时拒发 `VERIFIED`。若同时存在确定性硬伤，一并列出，不隐瞒缺陷。 |
+| `BLOCKED` | 确定性硬伤阻断，禁止打样。例如官方 ERC/DRC 报错、L1 未为 PASS、确定性层 ERROR、制造包缺失、BOM 缺立创编号或关键件缺货、爬电/间隙低于用户提供的阈值、器件应力超过绝对额定上限等。不得被仿真通过或模型好评覆盖。 |
 | `HOLD_FOR_HUMAN_ECO` | 受控修复越界拦截：自动修复请求触及板框冲突、复杂重布线或超出已确认写回边界时，中止写回、保持原工程哈希不变，并给出带坐标与网络名的人工改版清单。 |
-| `UNVERIFIED_CHECKER` | 检查器自证未达标：故障注入/变异击杀率低于配置要求时拒发 `VERIFIED`。若同时存在确定性硬伤，一并列出，不隐瞒缺陷。 |
-
-另有环境前置状态 `ENV_NOT_READY`（例如 `lceda-pro doctor` 失败或路径校验失败）会拒绝运行，不伪造通过项；该状态不属于上述五种放行结论。
+| `CONDITIONAL` | 带条件放行：无硬伤阻断，但仍有待确认事项，例如仿真因缺模型或未收敛而持有、降额落在需签核区间、可选 I²R 超预警、多模型存在未裁决分歧、BOM 未能核验实时库存，或未执行语义审查。 |
+| `VERIFIED` | 验证通过：环境就绪，L1（官方 CLI ERC/DRC）为 PASS 且制造包非空，确定性硬门禁与必填仿真断言通过、无确定性层 ERROR，检查器自证达标；可进入打样前的人工终审。 |
 
 ## 六态优先级
 
-仲裁器（`src/boardproof/verdict_arbiter.py`）按 `ENV_NOT_READY` > `UNVERIFIED_CHECKER` > `BLOCKED` > `HOLD_FOR_HUMAN_ECO` > `CONDITIONAL` > `VERIFIED` 的严格降序裁定。`BLOCKED` 与 `HOLD_FOR_HUMAN_ECO` 并发时输出 `BLOCKED`，越界 ECO 事项以 `[HUMAN_ECO]` 标注来源并入阻断原因。大模型意见只能产生灰区项，无法推翻红牌。
+仲裁器（`src/boardproof/verdict_arbiter.py`）按 `ENV_NOT_READY` > `UNVERIFIED_CHECKER` > `BLOCKED` > `HOLD_FOR_HUMAN_ECO` > `CONDITIONAL` > `VERIFIED` 的严格降序裁定。`BLOCKED` 与 `HOLD_FOR_HUMAN_ECO` 并发时输出 `BLOCKED`，越界 ECO 事项以 `[HUMAN_ECO]` 标注来源并入阻断原因。失败闭合：`VERIFIED` 要求 L1（ERC/DRC）为 PASS；任一确定性层 ERROR 计为阻断。大模型意见只能产生灰区项，无法推翻红牌，也不得升为 `BLOCKED`。
 
 ## 快速开始
 
