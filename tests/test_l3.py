@@ -444,8 +444,8 @@ def test_profiles_source_completeness_and_desktop_choices():
 
         checked_count = 0
         for path, obj in _walk_dicts(data):
-            # l5 段为 L5 预警门限（用户设定，非 NASA 出处），不在本测试范围
-            if path == "l5" or path.startswith("l5."):
+            # l5 段为 L5 预警门限、fix_plan 段为修复白名单（均非 NASA 出处），不在本测试范围
+            if path in ("l5", "fix_plan") or path.startswith(("l5.", "fix_plan.")):
                 continue
             if any(k in obj for k in ("factor", "value", "t1_c")):
                 checked_count += 1

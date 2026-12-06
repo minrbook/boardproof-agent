@@ -189,3 +189,11 @@ l5:
   max_current_density_a_per_mm2:
     value: 20
     source: 用户设定
+
+# 已知 kind：bom_fill_supplier_part（L1 补立创编号）、sch_erc_fix（L1 原理图 ERC）、
+# pcb_drc_fix（L1 PCB DRC）、circuit_fix（L2 仿真断言）、part_replace_rating（L3 换高额定器件）、
+# pcb_isolation_geometry（L4 隔离几何）、trace_widen（L5 加宽走线）。
+fix_plan:
+  whitelist: [bom_fill_supplier_part]
+  source: "执行者推荐值：W1 探底中仅「改原理图器件 Supplier Part 属性」经实测可稳定写入（案例 2 构造时读回校验通过）；其余类别需改电路或 PCB 几何，不在白名单"
+  note: "只出修复计划，不自动修改工程，由人执行修复"

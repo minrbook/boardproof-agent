@@ -169,7 +169,7 @@ def test_verify_prints_l7_optional_not_run(
         conditionals=["示例灰区项"],
         not_run=[],
     )
-    monkeypatch.setattr(cli, "run_verify", lambda project, out, spec_path=None: (fake_decision, pack_path))
+    monkeypatch.setattr(cli, "run_verify", lambda project, out, spec_path=None, **_kw: (fake_decision, pack_path))
 
     cli.main(["verify", "demo.eprj2", "--out", str(tmp_path)])
     out = capsys.readouterr().out
@@ -206,7 +206,7 @@ def test_verify_skips_l7_line_when_required_ran_or_unreadable(
         conditionals=[],
         not_run=[],
     )
-    monkeypatch.setattr(cli, "run_verify", lambda project, out, spec_path=None: (fake_decision, pack_path))
+    monkeypatch.setattr(cli, "run_verify", lambda project, out, spec_path=None, **_kw: (fake_decision, pack_path))
 
     cli.main(["verify", "demo.eprj2", "--out", str(tmp_path)])
     out = capsys.readouterr().out

@@ -9,6 +9,7 @@ import shutil
 import tempfile
 from typing import Any
 
+from boardproof import fix_plan as fix_plan_mod
 from boardproof import l1, l2, l3, l4, l5, l6, l8, lceda
 from boardproof.doctor import run_doctor
 from boardproof.verdict_arbiter import Decision, Evidence, arbitrate
@@ -170,6 +171,8 @@ def _write_evidence_pack(
     l6_layer: dict[str, Any],
     decision: Decision,
     artifacts: dict[str, bytes] | None = None,
+    *,
+    fix_plan_record: dict[str, Any],
 ) -> Path:
     now = datetime.now().astimezone()
     stamp = now.strftime("%Y%m%d-%H%M%S")
@@ -202,6 +205,7 @@ def _write_evidence_pack(
         "conditionals": list(decision.conditionals),
         "not_run": list(decision.not_run),
         "note": EVIDENCE_NOTE,
+        "fix_plan": fix_plan_record,
     }
     return l8.write_bundle(
         Path(out_dir),
@@ -215,6 +219,7 @@ def run_verify(
     path: str | Path,
     out_dir: str | Path = DEFAULT_OUT_DIR,
     spec_path: str | Path | None = None,
+    fix_plan: bool = False,
 ) -> tuple[Decision, Path]:
     """执行完整验证流程并写出信任证据包，返回 (Decision, pack_path)。"""
     kind, project_path, root_dir = resolve_project(path)
@@ -288,6 +293,17 @@ def run_verify(
             "min_kill_rate": None,
             "kill_rate": None,
         }
+        env_fix_plan_errors = (
+            ["[FIX_PLAN] 环境未就绪，未生成修复计划"] if fix_plan else []
+        )
+        fix_plan_record = fix_plan_mod.plan_record(
+            fix_plan,
+            [],
+            None,
+            [],
+            [],
+            env_fix_plan_errors,
+        )
         artifacts = _collect_artifacts(resolved_spec_path, None, l2_not_run)
         pack_path = _write_evidence_pack(
             out_dir=out_dir,
@@ -304,6 +320,7 @@ def run_verify(
             l6_layer=l6_not_run,
             decision=env_decision,
             artifacts=artifacts,
+            fix_plan_record=fix_plan_record,
         )
         return env_decision, pack_path
 
@@ -419,18 +436,6 @@ def run_verify(
         kill_rate = l6_result.kill_rate
     conditionals.extend(l6_result.conditionals)
 
-    not_run = [f"{code} {name}" for code, name in UNIMPLEMENTED_LAYERS]
-    evidence = Evidence(
-        l1_passed=l1_passed,
-        blockers=blockers,
-        layer_errors=layer_errors,
-        conditionals=conditionals,
-        not_run=not_run,
-        min_kill_rate=min_kill_rate,
-        kill_rate=kill_rate,
-    )
-
-    decision = arbitrate(evidence)
     l1_layer = {
         "status": l1_result.status,
         "reasons": list(l1_result.reasons),
@@ -478,6 +483,52 @@ def run_verify(
         "kill_rate": l6_result.kill_rate,
         **l6_result.details,
     }
+
+    # 按需生成修复计划（只读各层结果，不回写工程）；白名单加载失败时失败闭合。
+    eco_items: list[str] = []
+    if fix_plan:
+        whitelist, source, wl_errors = fix_plan_mod.load_whitelist()
+        if wl_errors:
+            layer_errors.extend(wl_errors)
+            planned_items: list[fix_plan_mod.FixItem] = []
+            eco_fix_items: list[fix_plan_mod.FixItem] = []
+        else:
+            fix_items = fix_plan_mod.build_items(
+                {
+                    "L1": l1_layer,
+                    "L2": l2_layer,
+                    "L3": l3_layer,
+                    "L4": l4_layer,
+                    "L5": l5_layer,
+                },
+                whitelist,
+            )
+            planned_items, eco_fix_items = fix_plan_mod.split(fix_items)
+            eco_items = [fix_plan_mod.render(item) for item in eco_fix_items]
+        fix_plan_record = fix_plan_mod.plan_record(
+            True,
+            whitelist,
+            source,
+            planned_items,
+            eco_fix_items,
+            wl_errors,
+        )
+    else:
+        fix_plan_record = fix_plan_mod.plan_record(False, [], None, [], [], [])
+
+    not_run = [f"{code} {name}" for code, name in UNIMPLEMENTED_LAYERS]
+    evidence = Evidence(
+        l1_passed=l1_passed,
+        blockers=blockers,
+        layer_errors=layer_errors,
+        eco_items=eco_items,
+        conditionals=conditionals,
+        not_run=not_run,
+        min_kill_rate=min_kill_rate,
+        kill_rate=kill_rate,
+    )
+
+    decision = arbitrate(evidence)
     artifacts = _collect_artifacts(resolved_spec_path, raw_dict.get("enet"), l2_layer)
     pack_path = _write_evidence_pack(
         out_dir=out_dir,
@@ -494,5 +545,6 @@ def run_verify(
         l6_layer=l6_layer,
         decision=decision,
         artifacts=artifacts,
+        fix_plan_record=fix_plan_record,
     )
     return decision, pack_path

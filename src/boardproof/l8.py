@@ -773,6 +773,199 @@ def _md_cell(value: Any) -> str:
     return text.replace("|", "\\|").replace("\n", " ")
 
 
+def _fix_plan_md_lines(pack: dict[str, Any]) -> list[str]:
+    """渲染证据包中 fix_plan 段的 Markdown 行。"""
+    fp = pack.get("fix_plan")
+    if not isinstance(fp, dict) or fp.get("enabled") is not True:
+        return [
+            "## 修复计划（--fix-plan）",
+            "",
+            "- 未启用 --fix-plan",
+            "",
+        ]
+
+    note = (
+        fp.get("note")
+        if isinstance(fp.get("note"), str) and fp.get("note")
+        else "只出修复计划，不自动修改工程，由人执行修复"
+    )
+    profile = (
+        fp.get("profile")
+        if isinstance(fp.get("profile"), str) and fp.get("profile")
+        else "desktop"
+    )
+    raw_whitelist = fp.get("whitelist")
+    whitelist = (
+        [x for x in raw_whitelist if isinstance(x, str)]
+        if isinstance(raw_whitelist, list)
+        else []
+    )
+    wl_text = ", ".join(whitelist) if whitelist else "空"
+    source = (
+        fp.get("whitelist_source")
+        if isinstance(fp.get("whitelist_source"), str) and fp.get("whitelist_source")
+        else "无"
+    )
+    raw_planned = fp.get("planned")
+    planned = (
+        [x for x in raw_planned if isinstance(x, dict)]
+        if isinstance(raw_planned, list)
+        else []
+    )
+    raw_eco = fp.get("human_eco")
+    human_eco = (
+        [x for x in raw_eco if isinstance(x, dict)]
+        if isinstance(raw_eco, list)
+        else []
+    )
+    raw_errors = fp.get("errors")
+    errors = (
+        [str(x) for x in raw_errors]
+        if isinstance(raw_errors, list)
+        else []
+    )
+
+    lines: list[str] = [
+        "## 修复计划（--fix-plan）",
+        "",
+        f"- **说明**：{note}",
+        f"- **白名单（profile {profile}）**：{wl_text}（来源：{source}）",
+        "",
+        f"### 白名单内修复计划（共 {len(planned)} 项）",
+        "",
+    ]
+    if planned:
+        for item in planned:
+            item_id = item.get("id", "")
+            layer = item.get("layer", "")
+            action = item.get("action", "")
+            lines.append(f"- `{item_id}` [{layer}] {action}")
+    else:
+        lines.append("- 无")
+    lines.append("")
+
+    lines.append(f"### 越界项（共 {len(human_eco)} 项，已写入人工 ECO）")
+    lines.append("")
+    if human_eco:
+        for item in human_eco:
+            item_id = item.get("id", "")
+            layer = item.get("layer", "")
+            action = item.get("action", "")
+            lines.append(f"- `{item_id}` [{layer}] {action}")
+    else:
+        lines.append("- 无")
+    lines.append("")
+
+    if errors:
+        lines.append(f"### 修复计划错误（共 {len(errors)} 项）")
+        lines.append("")
+        for err in errors:
+            lines.append(f"- {err}")
+        lines.append("")
+
+    return lines
+
+
+def _fix_plan_html(pack: dict[str, Any]) -> str:
+    """渲染证据包中 fix_plan 段的 HTML section（所有文本均经 _esc 转义）。"""
+    fp = pack.get("fix_plan")
+    if not isinstance(fp, dict) or fp.get("enabled") is not True:
+        return (
+            "<section>\n"
+            "<h2>修复计划（--fix-plan）</h2>\n"
+            "<ul>\n"
+            f"<li>{_esc('未启用 --fix-plan')}</li>\n"
+            "</ul>\n"
+            "</section>"
+        )
+
+    note = (
+        fp.get("note")
+        if isinstance(fp.get("note"), str) and fp.get("note")
+        else "只出修复计划，不自动修改工程，由人执行修复"
+    )
+    profile = (
+        fp.get("profile")
+        if isinstance(fp.get("profile"), str) and fp.get("profile")
+        else "desktop"
+    )
+    raw_whitelist = fp.get("whitelist")
+    whitelist = (
+        [x for x in raw_whitelist if isinstance(x, str)]
+        if isinstance(raw_whitelist, list)
+        else []
+    )
+    wl_text = ", ".join(whitelist) if whitelist else "空"
+    source = (
+        fp.get("whitelist_source")
+        if isinstance(fp.get("whitelist_source"), str) and fp.get("whitelist_source")
+        else "无"
+    )
+    raw_planned = fp.get("planned")
+    planned = (
+        [x for x in raw_planned if isinstance(x, dict)]
+        if isinstance(raw_planned, list)
+        else []
+    )
+    raw_eco = fp.get("human_eco")
+    human_eco = (
+        [x for x in raw_eco if isinstance(x, dict)]
+        if isinstance(raw_eco, list)
+        else []
+    )
+    raw_errors = fp.get("errors")
+    errors = (
+        [str(x) for x in raw_errors]
+        if isinstance(raw_errors, list)
+        else []
+    )
+
+    parts: list[str] = [
+        "<section>\n",
+        "<h2>修复计划（--fix-plan）</h2>\n",
+        "<ul>\n",
+        f"<li><strong>说明</strong>：{_esc(note)}</li>\n",
+        (
+            f"<li><strong>白名单（profile {_esc(profile)}）</strong>："
+            f"{_esc(wl_text)}（来源：{_esc(source)}）</li>\n"
+        ),
+        "</ul>\n",
+        f"<h3>白名单内修复计划（共 {len(planned)} 项）</h3>\n",
+        "<ul>\n",
+    ]
+    if planned:
+        for item in planned:
+            item_id = _esc(str(item.get("id", "")))
+            layer = _esc(str(item.get("layer", "")))
+            action = _esc(str(item.get("action", "")))
+            parts.append(f"<li><code>{item_id}</code> [{layer}] {action}</li>\n")
+    else:
+        parts.append("<li>无</li>\n")
+    parts.append("</ul>\n")
+
+    parts.append(f"<h3>越界项（共 {len(human_eco)} 项，已写入人工 ECO）</h3>\n")
+    parts.append("<ul>\n")
+    if human_eco:
+        for item in human_eco:
+            item_id = _esc(str(item.get("id", "")))
+            layer = _esc(str(item.get("layer", "")))
+            action = _esc(str(item.get("action", "")))
+            parts.append(f"<li><code>{item_id}</code> [{layer}] {action}</li>\n")
+    else:
+        parts.append("<li>无</li>\n")
+    parts.append("</ul>\n")
+
+    if errors:
+        parts.append(f"<h3>修复计划错误（共 {len(errors)} 项）</h3>\n")
+        parts.append("<ul>\n")
+        for err in errors:
+            parts.append(f"<li>{_esc(err)}</li>\n")
+        parts.append("</ul>\n")
+
+    parts.append("</section>")
+    return "".join(parts)
+
+
 def render_markdown(pack: dict[str, Any]) -> str:
     """仅根据 pack 字典渲染 Markdown 格式的 BoardProof 追溯证书。"""
     pack_dict = pack if isinstance(pack, dict) else {}
@@ -833,6 +1026,8 @@ def render_markdown(pack: dict[str, Any]) -> str:
         else:
             lines.append("- 无")
         lines.append("")
+
+    lines.extend(_fix_plan_md_lines(pack_dict))
 
     lines.extend(
         [
@@ -1217,6 +1412,7 @@ code {
         f"{_finding_block_html('未执行（必需）', not_run)}\n"
         "</div>\n"
         "</section>\n"
+        f"{_fix_plan_html(pack_dict)}\n"
         "<section>\n"
         "<h2>各层状态（L1–L8）</h2>\n"
         '<div class="table-wrap">\n'

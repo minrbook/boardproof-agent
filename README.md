@@ -55,6 +55,7 @@ boardproof doctor   # 探测 lceda-pro 与 ngspice，不可用则报 ENV_NOT_REA
     "not_run": []
   }
   ```
+- `boardproof verify <工程路径> --fix-plan`：**只出修复计划，不自动修改工程，由人执行修复**。按各层结果确定性生成修复候选项（L1 BOM 缺立创编号→补填编号、L1 原理图 ERC / PCB DRC→人工修正、L2 断言越限→人工改电路、L3 超额定或超降额→换更高额定器件、L4 隔离对间隙/爬电不足→改布局/开槽/扩板框、L5 I²R 预警→按门限反算所需线宽）；类别在 profile `fix_plan.whitelist` 内的列入修复计划（证据包 `fix_plan.planned`、CLI「修复计划（白名单内，由人执行）：」段），越界的写入人工 ECO（`human_eco`，经仲裁器：无硬伤时结论为 `HOLD_FOR_HUMAN_ECO`，有硬伤时仍为 `BLOCKED`，阻断原因不变）。默认白名单只有 `bom_fill_supplier_part`（执行者推荐值：探底中仅「改原理图器件 Supplier Part 属性」经实测可稳定写入），白名单加载失败判层错误阻断。证据包新增 `fix_plan` 段（未启用时为 `{"enabled": false}`），证书增加「修复计划（--fix-plan）」节；原工程哈希前后记录不变。
 - `boardproof verify-pack <证据包目录>`：按 `artifact_manifest.json` 逐个比对目录内文件清单与 SHA-256，输出 `HASH_MISMATCH <path>`、`MISSING <path>`、`UNLISTED <path>`、`MANIFEST_ERROR <原因>`；全部一致输出 `OK` 且退出码 0，否则退出码 1。
 - 运行需要 `lceda-pro`（嘉立创EDA专业版 CLI），L2 需要 `ngspice`（CI 通过 `apt` 安装）；Python 依赖含 `pyyaml>=6`，L4 新增 `shapely>=2`、`networkx>=3`（均为 BSD-3）。
 

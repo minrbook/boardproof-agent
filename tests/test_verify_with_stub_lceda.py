@@ -1191,3 +1191,73 @@ def test_cli_verify_human_eco_output_and_evidence_pack_order(
             assert sections[title] == pack[pack_key]
         else:
             assert title not in sections
+
+
+def test_verify_fix_plan_disabled_by_default_and_noop_on_clean_board(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    install_stub_lceda(tmp_path, monkeypatch, raw=make_raw())
+    proj = make_eprj2(tmp_path)
+    before = proj.read_bytes()
+
+    decision, pack_path = run_verify(proj, tmp_path / "out")
+    pack = json.loads(pack_path.read_text(encoding="utf-8"))
+    assert pack["fix_plan"] == {"enabled": False, "note": "未启用 --fix-plan"}
+    assert decision.human_eco == []
+
+    decision2, pack_path2 = run_verify(proj, tmp_path / "out2", fix_plan=True)
+    pack2 = json.loads(pack_path2.read_text(encoding="utf-8"))
+    assert decision2.verdict is decision.verdict is Verdict.CONDITIONAL
+    assert decision2.human_eco == []
+    assert pack2["fix_plan"]["enabled"] is True
+    assert pack2["fix_plan"]["whitelist"] == ["bom_fill_supplier_part"]
+    assert pack2["fix_plan"]["planned"] == []
+    assert pack2["fix_plan"]["human_eco"] == []
+    assert "不自动修改工程，由人执行修复" in pack2["fix_plan"]["note"]
+    assert pack2["project"]["unchanged"] is True
+    assert proj.read_bytes() == before
+    cert = (pack_path2.parent / "TRUST_CERTIFICATE.md").read_text(encoding="utf-8")
+    assert "## 修复计划（--fix-plan）" in cert
+
+
+def test_verify_fix_plan_blocked_keeps_reasons_and_writes_human_eco(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    raw = make_raw(
+        pcbs=[
+            {
+                "name": "PCB1",
+                "state": "failed",
+                "totalCount": 1,
+                "failedItems": 1,
+                "violations": [{"ruleName": "Clearance"}],
+            }
+        ]
+    )
+    install_stub_lceda(tmp_path, monkeypatch, raw=raw)
+    proj = make_eprj2(tmp_path)
+    before = proj.read_bytes()
+
+    plain, _ = run_verify(proj, tmp_path / "plain")
+    decision, pack_path = run_verify(proj, tmp_path / "out", fix_plan=True)
+    pack = json.loads(pack_path.read_text(encoding="utf-8"))
+
+    assert decision.verdict is Verdict.BLOCKED
+    assert decision.reasons == plain.reasons  # 修复计划不改变阻断原因
+    assert all("[FIX_PLAN]" not in r for r in decision.reasons)
+    assert decision.human_eco and all(e.startswith("[FIX_PLAN][L1] ") for e in decision.human_eco)
+    assert pack["human_eco"] == decision.human_eco
+    assert [i["kind"] for i in pack["fix_plan"]["human_eco"]] == ["pcb_drc_fix"]
+    assert pack["project"]["unchanged"] is True
+    assert proj.read_bytes() == before
+
+    exit_code = None
+    try:
+        main(["verify", str(proj), "--out", str(tmp_path / "cli"), "--fix-plan"])
+    except SystemExit as exc:
+        exit_code = exc.code
+    out = capsys.readouterr().out
+    assert exit_code == 1
+    assert "人工 ECO：" in out
+    assert "修复计划（白名单内，由人执行）：" in out
+    assert "说明：只出修复计划，不自动修改工程，由人执行修复" in out
