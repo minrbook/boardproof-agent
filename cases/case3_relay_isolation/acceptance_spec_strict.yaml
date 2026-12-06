@@ -1,0 +1,226 @@
+# 案例 3（5V 继电器隔离板）验收规格：加严门限版（异常 C 使用）
+# 与基础版 acceptance_spec.yaml 只差 l4 隔离门限（间隙 6.0mm、爬电 8.0mm），其余逐字相同。
+# 电路：线圈由 J1 输入的 5V 供电，由外部开关控制；负载侧经触点接 24V DC / 3A 阻性负载。
+# 门限与工况为案例设定值（不引用 IEC/GB 标准）。
+schema_version: 1
+l2:
+  supply:
+    net: 5V
+    ground_net: GND
+    vin_points_v: [4.75, 5.0, 5.25]   # 案例设定值（5V ±5%，与案例 1 一致）
+  tran:
+    step_s: 1.0e-6
+    stop_s: 1.0e-3
+    note: 瞬态从 .op 工作点起跑，不含上电过程与继电器开关瞬态
+  ngspice_timeout_s: 60
+  assertions:
+    - id: I_D2
+      element: D2
+      nominal_a: 3.0e-3
+      tolerance_pct: 20
+      source: 案例设定值（指示灯设计电流 (5V − 2.0V) / 1kΩ = 3.0mA，±20%）
+  models:
+    J1:
+      kind: port
+      note: 5V 输入连接器，仿真中由 supply 理想直流电压源代替
+    J2:
+      kind: port
+      note: 负载端子；负载侧（24V / 3A）不进 L2 仿真，其工况由 l3.parts 的 operating 给定
+    K1:
+      kind: relay_coil
+      pins: {coil_a: "1", coil_b: "6"}
+      coil_resistance_ohm: 125
+      note: 线圈按直流电阻建模；触点引脚（2、3）不参与仿真
+      source:
+        url: https://datasheet.lcsc.com/datasheet/pdf/855a8cd4e24aaa763d24b634150833b0.pdf?productCode=C165255
+        document: 宏发 HF46F 数据手册（立创商城 C165255 托管 PDF，本板实际器件）
+        location: 第 1 页 COIL DATA 表，Nominal Voltage 5 VDC 行，Coil Resistance 125 × (1 ± 10%) Ω
+        value: 125Ω
+        note: 取标称值；±10% 容差对 L5 电流估算按下限 112.5Ω 取保守值
+    D1:
+      kind: diode_vf
+      pins: {anode: "2", cathode: "1"}
+      vf_v: 1.0
+      at_current_a: 0.01
+      n: 2
+      generic: true
+      note: 续流二极管，稳态反偏；参数取手册最大正向压降点，仅用于构造通用二极管模型
+      source:
+        url: https://datasheet.lcsc.com/datasheet/pdf/0e5584feb1b9b7a3fd34c31e98abe2a4.pdf?productCode=C2892570
+        document: YONGYUTAI 1N4148W 数据手册（立创商城 C2892570 托管 PDF）
+        location: 第 1 页 Electrical Characteristics，VF 行 IF=10mA Max 1.00V
+    D2:
+      kind: diode_vf
+      pins: {anode: "1", cathode: "2"}
+      vf_v: 2.0
+      at_current_a: 3.0e-3
+      n: 2
+      generic: true
+      note: 通用二极管模型（同案例 1 的 LED 设定），参数为通用设定，不引用厂商数据
+
+l3:
+  note: 回落额定值表；值与出处来自本地核对的厂家手册，手册 PDF 只放在 _refs，不入库。
+  parts:
+    J1:
+      category: connector
+      ratings:
+        current_a:
+          value: 3
+          source: {document: "XFCN PZ254V-11-XX 图纸 REV A1（2024.06.11）", url: "https://datasheet.lcsc.com/datasheet/pdf/3b85a1cdf6ed945f2e278f00c1e42442.pdf?productCode=C492401", location: "SPECIFICATIONS 第 1 条 Current rating: 3A"}
+        dwv_v:
+          value: 500
+          source: {document: "XFCN PZ254V-11-XX 图纸 REV A1（2024.06.11）", url: "https://datasheet.lcsc.com/datasheet/pdf/3b85a1cdf6ed945f2e278f00c1e42442.pdf?productCode=C492401", location: "SPECIFICATIONS 第 4 条 Withstanding voltage 500V AC / minute"}
+        voltage_working_v:
+          value: 250
+          source: {document: "立创商城商品页 C492401", url: "https://www.lcsc.com/product-detail/C492401.html", location: "Voltage Rating (Max) 250V；厂家图纸未载额定工作电压，仅商品页"}
+        temp_max_c:
+          value: 105
+          source: {document: "XFCN PZ254V-11-XX 图纸 REV A1（2024.06.11）", url: "https://datasheet.lcsc.com/datasheet/pdf/3b85a1cdf6ed945f2e278f00c1e42442.pdf?productCode=C492401", location: "SPECIFICATIONS 工作温度 -40℃~+105℃"}
+    K1:
+      category: relay
+      ratings:
+        contact_current_a:
+          value: 10
+          source: {document: "宏发 HF46F 数据手册（立创 C165255 托管）", url: "https://datasheet.lcsc.com/datasheet/pdf/855a8cd4e24aaa763d24b634150833b0.pdf?productCode=C165255", location: "第 1 页 CONTACT DATA：Contact rating (Res. load) 10A 250VAC / 30VDC；Max. switching current 10A"}
+        contact_voltage_dc_v:
+          value: 30
+          source: {document: "宏发 HF46F 数据手册（立创 C165255 托管）", url: "https://datasheet.lcsc.com/datasheet/pdf/855a8cd4e24aaa763d24b634150833b0.pdf?productCode=C165255", location: "第 1 页 CONTACT DATA：Max. switching voltage 277VAC / 30VDC（取直流 30V）"}
+        coil_voltage_max_v:
+          value: 6.5
+          source: {document: "宏发 HF46F 数据手册（立创 C165255 托管）", url: "https://datasheet.lcsc.com/datasheet/pdf/855a8cd4e24aaa763d24b634150833b0.pdf?productCode=C165255", location: "第 1 页 COIL DATA 表 5 VDC 行 Max. Voltage 6.50 VDC（注 2：线圈短时可承受的最大电压）"}
+      operating:
+        contact_current_a: {value: 3, source: "案例设定值（24V DC / 3A 阻性负载，触点闭合时电流）"}
+        contact_voltage_v: {value: 24, source: "案例设定值（24V DC 负载，触点断开时两端电压）"}
+    D1:
+      category: diode
+      ratings:
+        vr_max_v:
+          value: 100
+          source: {document: "YONGYUTAI 1N4148W 数据手册（立创 C2892570 托管）", url: "https://datasheet.lcsc.com/datasheet/pdf/0e5584feb1b9b7a3fd34c31e98abe2a4.pdf?productCode=C2892570", location: "第 1 页 Maximum Ratings：Peak Reverse Voltage VRM 100V"}
+        if_max_a:
+          value: 0.15
+          source: {document: "YONGYUTAI 1N4148W 数据手册（立创 C2892570 托管）", url: "https://datasheet.lcsc.com/datasheet/pdf/0e5584feb1b9b7a3fd34c31e98abe2a4.pdf?productCode=C2892570", location: "第 1 页 Maximum Ratings：Average Rectified Current IO 150mA"}
+        pd_max_w:
+          value: 0.5
+          source: {document: "YONGYUTAI 1N4148W 数据手册（立创 C2892570 托管）", url: "https://datasheet.lcsc.com/datasheet/pdf/0e5584feb1b9b7a3fd34c31e98abe2a4.pdf?productCode=C2892570", location: "第 1 页 Maximum Ratings：Power Dissipation Pd 500mW"}
+        tj_max_c:
+          value: 150
+          source: {document: "YONGYUTAI 1N4148W 数据手册（立创 C2892570 托管）", url: "https://datasheet.lcsc.com/datasheet/pdf/0e5584feb1b9b7a3fd34c31e98abe2a4.pdf?productCode=C2892570", location: "第 1 页 Maximum Ratings：Operating junction temperature Tj 150℃"}
+        theta_ja_c_per_w:
+          value: 250
+          source: {document: "YONGYUTAI 1N4148W 数据手册（立创 C2892570 托管）", url: "https://datasheet.lcsc.com/datasheet/pdf/0e5584feb1b9b7a3fd34c31e98abe2a4.pdf?productCode=C2892570", location: "第 1 页 Maximum Ratings：Thermal Resistance from Junction to Ambient RθJA 250℃/W"}
+    D2:
+      category: led
+      ratings:
+        if_max_a:
+          value: 0.025
+          source: {document: "KENTO KT-0603R 承认书 A.0（2018-12-06）", url: "https://datasheet.lcsc.com/datasheet/pdf/011ec3e8cb1e825f6961d29bc4db4c7a.pdf?productCode=C2286", location: "第 3 页 表 4 最大绝对额定值：直流正向电流 25mA（Ta=25℃）"}
+        vr_max_v:
+          value: 5
+          source: {document: "KENTO KT-0603R 承认书 A.0（2018-12-06）", url: "https://datasheet.lcsc.com/datasheet/pdf/011ec3e8cb1e825f6961d29bc4db4c7a.pdf?productCode=C2286", location: "第 3 页 表 4：反向电压 5V"}
+        pd_max_w:
+          value: 0.040
+          source: {document: "KENTO KT-0603R 承认书 A.0（2018-12-06）", url: "https://datasheet.lcsc.com/datasheet/pdf/011ec3e8cb1e825f6961d29bc4db4c7a.pdf?productCode=C2286", location: "第 3 页 表 4：功耗 40mW"}
+        temp_max_c:
+          value: 85
+          source: {document: "KENTO KT-0603R 承认书 A.0（2018-12-06）", url: "https://datasheet.lcsc.com/datasheet/pdf/011ec3e8cb1e825f6961d29bc4db4c7a.pdf?productCode=C2286", location: "第 3 页 表 4：工作温度 -40~+85℃"}
+      # D2 手册无 Tjmax 与热阻：不填，L3 记为未检
+    R1:
+      category: resistor
+      ratings:
+        power_w:
+          value: 0.1
+          source: {document: "UNI-ROYAL Thick Film Chip Resistors Data Sheet V.3（Feb.12,2019）", url: "https://datasheet.lcsc.com/datasheet/pdf/0a975aaa49b7c97f38a963127be4a823.pdf?productCode=C21190", location: "第 4 页 Power Rating at 70℃，0603 行 1/10W"}
+        voltage_max_v:
+          value: 75
+          source: {document: "UNI-ROYAL Thick Film Chip Resistors Data Sheet V.3（Feb.12,2019）", url: "https://datasheet.lcsc.com/datasheet/pdf/0a975aaa49b7c97f38a963127be4a823.pdf?productCode=C21190", location: "第 5 页 表 7 Ratings，0603 Max. Working Voltage 75V"}
+        temp_max_c:
+          value: 155
+          source: {document: "UNI-ROYAL Thick Film Chip Resistors Data Sheet V.3（Feb.12,2019）", url: "https://datasheet.lcsc.com/datasheet/pdf/0a975aaa49b7c97f38a963127be4a823.pdf?productCode=C21190", location: "第 5 页 第 9 节 工作温度 -55℃~+155℃"}
+    J2:
+      category: connector
+      ratings:
+        current_a:
+          value: 16
+          source: {document: "KEFA KF301-5.0 图纸 REV A（2021.03.13）", url: "https://datasheet.lcsc.com/datasheet/pdf/dbe48a1bef5e997cc12dba31bc0ac67e.pdf?productCode=C474881", location: "右侧 UL/CUL Technical Data：Rated Current 16A（Use Group B）；IEC 栏为 17A，取较小值"}
+        voltage_working_v:
+          value: 250
+          source: {document: "KEFA KF301-5.0 图纸 REV A（2021.03.13）", url: "https://datasheet.lcsc.com/datasheet/pdf/dbe48a1bef5e997cc12dba31bc0ac67e.pdf?productCode=C474881", location: "右侧 IEC Technical Data：Rated Voltage 250V（污染等级 3）；UL 栏为 300V，取较小值"}
+        dwv_v:
+          value: 1600
+          source: {document: "KEFA KF301-5.0 图纸 REV A（2021.03.13）", url: "https://datasheet.lcsc.com/datasheet/pdf/dbe48a1bef5e997cc12dba31bc0ac67e.pdf?productCode=C474881", location: "右侧 Withstanding Voltage 1600V/1Min"}
+        temp_max_c:
+          value: 120
+          source: {document: "KEFA KF301-5.0 图纸 REV A（2021.03.13）", url: "https://datasheet.lcsc.com/datasheet/pdf/dbe48a1bef5e997cc12dba31bc0ac67e.pdf?productCode=C474881", location: "右侧 Operating temperature -30~+120℃"}
+      operating:
+        voltage_v: {value: 24, source: "案例设定值（24V DC 负载）"}
+        current_a: {value: 3, source: "案例设定值（3A 阻性负载）"}
+
+l4:
+  note: 低压侧（5V 线圈与指示灯）与负载侧（24V / 3A 触点回路）分两个电压组，组间按案例设定门限判隔离。
+  groups:
+    lv: [5V, GND, LED_A]
+    hv: [LOAD_A, LOAD_B]
+  pairs:
+    - group_a: lv
+      group_b: hv
+      min_clearance_mm: 6.0
+      min_creepage_mm: 8.0
+      source: 案例设定值（异常 C 加严门限：间隙 6.0mm、爬电 8.0mm；不引用 IEC/GB 标准）
+
+l5:
+  copper_thickness_mm:              # 案例设定值：两层均 1oz（0.035mm），不解析工程文件
+    1: 0.035
+    2: 0.035
+  copper_thickness_source: 案例设定值（1oz）
+  nets:
+    - net: LOAD_A
+      current_a: 3
+      nominal_v: 24
+      basis: 案例设定值（24V DC / 3A 阻性负载，触点闭合时全部负载电流流经本网络）
+    - net: LOAD_B
+      current_a: 3
+      nominal_v: 24
+      basis: 案例设定值（同 LOAD_A，串联回路）
+    - net: 5V
+      current_a: 0.0503
+      nominal_v: 5.0
+      basis: 线圈电流按 5.25V / 112.5Ω（标称 125Ω 的 −10% 下限）= 46.7mA + 指示灯 3.6mA（I_D2 断言上限 3.0mA×1.2）= 50.3mA
+    - net: GND
+      current_a: 0.0503
+      nominal_v: 5.0
+      basis: 回流电流同 5V；压降百分比以供电电压 5.0V 为基准
+    - net: LED_A
+      current_a: 0.0036
+      nominal_v: 2.0
+      basis: 指示灯支路 3.6mA（I_D2 断言上限）；标称电压取 L2 工作点（约 2.0V）
+
+l6:
+  min_kill_rate: 1.0
+  note: 变异在内存中对采集数据（.enet、BOM、PCB 几何）施加并重跑 L1–L4 判定；未修改真实工程
+  mutants:
+    - id: M1_NET_OPEN
+      category: net_open
+      summary: 断开 D2 阳极（指示灯开路）
+      target: {designator: D2, pin: "1"}
+      expected_layer: L2
+    - id: M2_LED_RATING
+      category: attr_set
+      summary: R1 阻值 1kΩ 改为 10Ω（指示灯过流）
+      target: {designator: R1, attr: Value, value: 10Ω}
+      expected_layer: L2
+    - id: M3_CLEARANCE_SHRINK
+      category: clearance_shrink
+      summary: 把负载侧（hv）铜皮整体平移靠近低压侧，使 lv–hv 最小间距缩到 1.0mm
+      target: {group_a: lv, group_b: hv, to_mm: 1.0}
+      expected_layer: L4
+    - id: M4_BOM_NO_LCSC
+      category: bom_clear_lcsc
+      summary: 去掉 R1 的立创编号
+      target: {designator: R1}
+      expected_layer: L1
+    - id: M5_CROSS_DOMAIN
+      category: net_move
+      summary: R1 由 5V 错接到负载侧 LOAD_A（跨隔离域错连）
+      target: {designator: R1, from_net: 5V, to_net: LOAD_A}
+      expected_layer: L2
