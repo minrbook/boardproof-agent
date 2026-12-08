@@ -95,6 +95,9 @@ def _split_models(raw: str | None) -> list[str]:
 
 def _review(netlist: str, spec: str, models: list[str], out_dir: str) -> int:
     """只凭导出的网表与规格运行 L2 与 L7；不给放行结论。"""
+    if not models:
+        print("--models 不能为空，写法如 bl:qwen4-max,claude:claude-sonnet-5-5")
+        return 2
     try:
         enet_text = Path(netlist).read_text(encoding="utf-8")
     except (OSError, ValueError) as exc:

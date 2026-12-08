@@ -112,6 +112,12 @@ def test_model_failure_is_conditional_only(spec):
     assert "失败" in l7.render_markdown(result)
 
 
+def test_empty_model_list_is_an_error_not_a_ledger(spec):
+    result = l7.run(_l2_result(), spec, [])
+    assert result.status == "ERROR"
+    assert "未指定模型" in result.conditionals[0]
+
+
 def test_missing_spec_section(tmp_path):
     path = tmp_path / "spec.yaml"
     path.write_text("l2: {}\n", encoding="utf-8")

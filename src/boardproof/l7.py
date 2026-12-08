@@ -183,6 +183,8 @@ def run(
     ask: Callable[[str, str], llm.Reply] = llm.ask,
 ) -> L7Result:
     """向每个模型提问并用 L2 结果裁决；任何失败都只记为灰区项。"""
+    if not model_specs:
+        return _error("未指定模型（写法为 通道:模型名）")
     limits, limit_error = _load_thresholds(spec_path)
     if limits is None:
         return _error(str(limit_error))

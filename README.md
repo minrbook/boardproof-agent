@@ -22,7 +22,7 @@ AI 或人工生成的 PCB 设计，即使通过 ERC/DRC，仍可能存在器件�
 | 变异自证（L6）、追溯证书（L8） | 已实现 |
 | 修复计划 `--fix-plan`（只出计划，不改工程） | 已实现 |
 | 模型预测台账（L7，`--models` / `review`） | 已实现：模型先预测，仿真裁决，只进灰区项 |
-| Agent Skill（`skills/boardproof/`） | 已提供，尚未在真实 CLI Agent 会话中记录调用 |
+| Agent Skill（`skills/boardproof/`） | 已提供，并在真实 CLI Agent 会话中验证（[记录](docs/Agent-Skill-实测.md)） |
 | 演示视频 | 尚未发布 |
 
 逐项对照见 [目标验收表](docs/目标验收表.md)。
