@@ -166,3 +166,10 @@ def test_verify_with_failing_model_stays_conditional(tmp_path, monkeypatch):
     assert any(item.startswith("[L7]") for item in decision.conditionals)
     assert layer["status"] == "ERROR"
     assert layer["required"] is False
+
+
+def test_prompt_states_sign_convention_by_netlist_order():
+    result = _l2_result()
+    prompt = l7.build_prompt(result, l7.build_questions(result))
+    assert "网表中该元件行的第一个节点流向第二个节点" in prompt
+    assert "不要按直觉的电流方向取正" in prompt

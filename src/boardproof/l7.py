@@ -99,8 +99,9 @@ def build_prompt(l2_result: L2Result, questions: list[dict[str, Any]]) -> str:
             "## 网络名到 SPICE 节点",
             json.dumps(l2_result.details.get("node_map") or {}, ensure_ascii=False),
             "供电为接在供电网络与节点 0 之间的理想直流电压源，电压为各问题的 vin_v。",
-            "电流正方向为「元件第一个节点流向第二个节点」；电阻为 (V(节点1) − V(节点2)) / R，"
-            "二极管为阳极减阴极，负值表示实际方向相反。",
+            "电流正方向为「网表中该元件行的第一个节点流向第二个节点」，"
+            "例如行 `R1 a b 1000` 的电流为 (V(a) − V(b)) / 1000，若 b 电位更高则为负值。"
+            "请逐个元件对照网表行的节点顺序确定符号，不要按直觉的电流方向取正。",
             "",
             "## 问题",
             "voltage 的 target 是网络名，单位 V；current 的 target 是元件位号，单位 A。",
