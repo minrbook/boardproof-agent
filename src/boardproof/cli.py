@@ -1,10 +1,11 @@
 """命令行入口。"""
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
-from boardproof import warn_items
+from boardproof import l2, l7, warn_items
 from boardproof.doctor import run_doctor
 from boardproof.l8 import EvidenceBuildError, verify_pack
 from boardproof.verdict_arbiter import Verdict
@@ -88,6 +89,48 @@ def _print_fix_plan(data: dict | None) -> None:
     print("说明：只出修复计划，不自动修改工程，由人执行修复")
 
 
+def _split_models(raw: str | None) -> list[str]:
+    return [item.strip() for item in (raw or "").split(",") if item.strip()]
+
+
+def _review(netlist: str, spec: str, models: list[str], out_dir: str) -> int:
+    """只凭导出的网表与规格运行 L2 与 L7；不给放行结论。"""
+    try:
+        enet_text = Path(netlist).read_text(encoding="utf-8")
+    except (OSError, ValueError) as exc:
+        print(f"读取网表失败：{exc}")
+        return 2
+    spec_path = Path(spec).expanduser().resolve()
+    l2_result = l2.run(enet_text, spec_path)
+    print(f"L2 仿真：{l2_result.status}")
+    for reason in l2_result.reasons:
+        print(f"- {reason}")
+    result = l7.run(l2_result, spec_path, models)
+    target = Path(out_dir)
+    target.mkdir(parents=True, exist_ok=True)
+    ledger = {
+        "netlist_sha256": hashlib.sha256(enet_text.encode("utf-8")).hexdigest(),
+        "spec_sha256": l2_result.details.get("spec_sha256"),
+        "ngspice_version": l2_result.details.get("ngspice_version"),
+        "l2_status": l2_result.status,
+        "l7_status": result.status,
+        "conditionals": result.conditionals,
+        **result.details,
+    }
+    (target / "l7_ledger.json").write_text(
+        json.dumps(ledger, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    (target / "l7_ledger.md").write_text(l7.render_markdown(result), encoding="utf-8")
+    print(f"L7 模型预测台账：{result.status}")
+    if result.details.get("note"):
+        print(f"- {result.details['note']}")
+    for item in result.conditionals:
+        print(f"- {item}")
+    print(f"台账：{target / 'l7_ledger.md'}")
+    print("说明：review 只做仿真与模型比对，不是放行结论；放行请用 verify")
+    return 1 if result.status == "ERROR" else 0
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="boardproof", description="BoardProof（板证）")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -113,6 +156,21 @@ def main(argv: list[str] | None = None) -> None:
         help="只出修复计划，不自动修改工程，由人执行修复；白名单内项列入修复计划，越界项写入人工 ECO",
     )
 
+    verify_parser.add_argument(
+        "--models",
+        default=None,
+        metavar="通道:模型,…",
+        help="运行 L7 模型预测台账；通道取 claude/codex/bl/openai",
+    )
+
+    review_parser = sub.add_parser(
+        "review", help="用导出的网表做仿真与模型预测比对（不需要 lceda-pro）"
+    )
+    review_parser.add_argument("--netlist", required=True, help=".enet 网表路径")
+    review_parser.add_argument("--spec", required=True, help="验收规格 YAML")
+    review_parser.add_argument("--models", required=True, help="通道:模型，逗号分隔")
+    review_parser.add_argument("--out", default="review_out", metavar="DIR", help="台账输出目录")
+
     verify_pack_parser = sub.add_parser("verify-pack", help="校验证据包 SHA-256 清单完整性")
     verify_pack_parser.add_argument("pack_dir", help="证据包目录路径")
 
@@ -125,6 +183,7 @@ def main(argv: list[str] | None = None) -> None:
                 args.out,
                 spec_path=args.spec,
                 fix_plan=args.fix_plan,
+                **({"models": _split_models(args.models)} if args.models else {}),
             )
         except EvidenceBuildError as exc:
             print("EVIDENCE_BUILD_ERROR")
@@ -152,6 +211,12 @@ def main(argv: list[str] | None = None) -> None:
         print(f"证据包：{pack_path}")
         if decision.verdict != Verdict.VERIFIED:
             raise SystemExit(1)
+        return
+
+    if args.command == "review":
+        code = _review(args.netlist, args.spec, _split_models(args.models), args.out)
+        if code:
+            raise SystemExit(code)
         return
 
     if args.command == "verify-pack":

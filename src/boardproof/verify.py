@@ -10,7 +10,7 @@ import tempfile
 from typing import Any
 
 from boardproof import fix_plan as fix_plan_mod
-from boardproof import l1, l2, l3, l4, l5, l6, l8, lceda
+from boardproof import l1, l2, l3, l4, l5, l6, l7, l8, lceda
 from boardproof.doctor import run_doctor
 from boardproof.verdict_arbiter import Decision, Evidence, arbitrate
 
@@ -106,6 +106,7 @@ def _build_layers(
     l4_layer: dict[str, Any],
     l5_layer: dict[str, Any],
     l6_layer: dict[str, Any],
+    l7_layer: dict[str, Any] | None = None,
 ) -> dict[str, dict[str, Any]]:
     unimplemented = dict(UNIMPLEMENTED_LAYERS)
     layers: dict[str, dict[str, Any]] = {
@@ -115,7 +116,7 @@ def _build_layers(
         "L4": l4_layer,
         "L5": l5_layer,
         "L6": l6_layer,
-        "L7": {
+        "L7": l7_layer or {
             "status": "NOT_RUN",
             "required": False,
             "name": "多模型台账",
@@ -173,6 +174,7 @@ def _write_evidence_pack(
     artifacts: dict[str, bytes] | None = None,
     *,
     fix_plan_record: dict[str, Any],
+    l7_layer: dict[str, Any] | None = None,
 ) -> Path:
     now = datetime.now().astimezone()
     stamp = now.strftime("%Y%m%d-%H%M%S")
@@ -198,6 +200,7 @@ def _write_evidence_pack(
             l4_layer=l4_layer,
             l5_layer=l5_layer,
             l6_layer=l6_layer,
+            l7_layer=l7_layer,
         ),
         "verdict": decision.verdict.value,
         "blocking_reasons": list(decision.reasons),
@@ -220,6 +223,7 @@ def run_verify(
     out_dir: str | Path = DEFAULT_OUT_DIR,
     spec_path: str | Path | None = None,
     fix_plan: bool = False,
+    models: list[str] | None = None,
 ) -> tuple[Decision, Path]:
     """执行完整验证流程并写出信任证据包，返回 (Decision, pack_path)。"""
     kind, project_path, root_dir = resolve_project(path)
@@ -519,6 +523,19 @@ def run_verify(
     else:
         fix_plan_record = fix_plan_mod.plan_record(False, [], None, [], [], [])
 
+    # L7 仅在指定模型时运行；其结果只进灰区项，不进阻断与层错误。
+    l7_layer: dict[str, Any] | None = None
+    if models:
+        l7_result = l7.run(l2_result, resolved_spec_path, models)
+        conditionals.extend(l7_result.conditionals)
+        l7_layer = {
+            "status": l7_result.status,
+            "required": False,
+            "name": l7.LAYER_NAME,
+            "conditionals": list(l7_result.conditionals),
+            **l7_result.details,
+        }
+
     not_run = [f"{code} {name}" for code, name in UNIMPLEMENTED_LAYERS]
     evidence = Evidence(
         l1_passed=l1_passed,
@@ -549,5 +566,6 @@ def run_verify(
         decision=decision,
         artifacts=artifacts,
         fix_plan_record=fix_plan_record,
+        l7_layer=l7_layer,
     )
     return decision, pack_path
