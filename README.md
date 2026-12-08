@@ -121,6 +121,12 @@ boardproof review --netlist examples/netlists/case3_relay_isolation.enet \
 | 4 | [案例 2 · 多项缺陷与失败闭合](cases/case2_pwr_led_defect/README.md) | 展示电压越限、耐压、PCB DRC、BOM 和工程加载异常。 |
 | 5 | [案例 1 · 电源健康基线](cases/case1_pwr_led/README.md) | 验证正常工作点与缺少结温数据时的灰区处理。 |
 
+案例 4 可用一条命令复现片中的受控换件。命令重建工程，在独立副本换件，并输出三个工况的前后读数和两份可校验的证据包。请使用全新的输出目录。
+
+~~~bash
+python cases/case4_drc_clean_overcurrent/eco.py demo evidence_out/case4-replay
+~~~
+
 案例 1–3 可从 Linux 或 Windows 重建。每次使用唯一的 EDA 工程名，将副本写入指定输出目录。
 
 ```bash
