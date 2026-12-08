@@ -1,12 +1,11 @@
 # 案例 3：5V 继电器隔离板（`case3_relay_isolation`）
 
-自设计电路（Apache-2.0），用于验证 L4 隔离判定、L5 载流预警与 `--fix-plan` 在同一块板上的三种情形。本案例不是成品设计。
+这块继电器隔离板为自设计电路（Apache-2.0），用于验证 L4 隔离判定、L5 载流预警和 `--fix-plan`。
 
 ## 电路说明
 
 - 低压侧：J1（2P 排针）输入 5V。继电器 K1（HF46F-G/5-HS1）的线圈直接接在 J1 的 5V 与 GND 之间，**由 J1 输入的 5V 供电，由外部开关控制**（外部开关在板外，接通 J1 的 5V 即吸合）；D1（1N4148W）为续流二极管；R1（1kΩ）+ D2（红色 LED）为指示灯。
 - 负载侧：K1 常开触点经 J2（KF301-5.0-2P 端子）串入外部 24V DC / 3A 阻性负载回路（网络 `LOAD_A`、`LOAD_B`）。
-- **简化说明**：真实产品一般会用驱动管（三极管或 MOSFET）由控制信号驱动线圈；本案例为了聚焦隔离判定做了简化，不加驱动管。
 - 版图（手工确定性走线，不用自动布线）：指示灯 R1、D2 放在负载端子旁，与负载侧铜皮最小间距约 4mm；负载走线有意保留 10 mil（0.254mm）窄线。
 
 | 位号 | 立创编号 | 器件 | 网络 |
@@ -43,9 +42,10 @@
 
 ## 复现
 
+在仓库根目录运行。
+
 ```bash
-cd cases/case3_relay_isolation
-./rebuild.sh <输出目录>
+bash cases/case3_relay_isolation/rebuild.sh <输出目录>
 boardproof verify <输出目录>/case3_relay_isolation --spec cases/case3_relay_isolation/acceptance_spec.yaml               # 3A
 boardproof verify <输出目录>/case3_relay_isolation --spec cases/case3_relay_isolation/acceptance_spec.yaml --fix-plan    # 3B
 boardproof verify <输出目录>/case3_relay_isolation --spec cases/case3_relay_isolation/acceptance_spec_strict.yaml --fix-plan  # 异常 C
