@@ -46,7 +46,7 @@ CLI_SECTIONS: tuple[tuple[str, str], ...] = (
 
 EXPECTED_L3_D1_COND = (
     "[L3] D1 结温未检：器件手册未给出 Tjmax/热阻（缺 tj_max_c、theta_ja_c_per_w），"
-    "不编造数值，也不视为通过"
+    "待补充参数后复核"
 )
 
 # 案例 1 实测精简 .enet 网表（用于 verify 集成测试，驱动真实 ngspice 运行 L2 与 L3）

@@ -126,7 +126,7 @@ boardproof verify <输出目录>/case2_pwr_led_defect --spec cases/case2_pwr_led
 ## 证据说明
 
 - **证据产出与校验**：主缺陷版与 L1 失败闭合版运行 `boardproof verify` 后，L8 均判 `PASS` 并产出证据包；对两者的证据包分别执行 `boardproof verify-pack <证据包目录>`，实测均返回 `OK`。清单校验用于发现证据包内容被改动，不能防止整体重新生成。
-- **灰区与未检说明**：主缺陷版中 `D1` 结温因手册缺 `Tjmax`/热阻记入灰区项，未检出不视为通过；L7 属非必需层，未运行。
+- **灰区与未检说明**：主缺陷版中 `D1` 结温因手册缺 `Tjmax`/热阻记入灰区并保留待核验状态。L7 属非必需层，本次未运行。
 - **工程文件与手册不入库**：
   - `.eprj3` 工程文件通过本地已登录的 `lceda-pro` 重建。 [复现环境](../../docs/reference.md#复现环境)
   - 器件手册 PDF 不入库；`C1`（立创 `C97885`，Murata `GRM188R60G106ME47D`，10µF 4V）的额定值记录在 `acceptance_spec.yaml` 中，并附 Octopart 公开 PDF 手册链接。

@@ -1529,7 +1529,7 @@ def run(
                 missing_str = "、".join(missing_thermal)
                 msg = (
                     f"[L3] {des} 结温未检：器件手册未给出 Tjmax/热阻"
-                    f"（缺 {missing_str}），不编造数值，也不视为通过"
+                    f"（缺 {missing_str}），待补充参数后复核"
                 )
                 conditionals.append(msg)
                 unchecked.append(
@@ -1659,7 +1659,7 @@ def run(
                 missing_str = "、".join(missing_thermal)
                 msg = (
                     f"[L3] {des} 结温未检：器件手册未给出 Tjmax/热阻"
-                    f"（缺 {missing_str}），不编造数值，也不视为通过"
+                    f"（缺 {missing_str}），待补充参数后复核"
                 )
                 conditionals.append(msg)
                 unchecked.append(
