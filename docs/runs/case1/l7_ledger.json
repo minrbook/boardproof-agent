@@ -1,0 +1,487 @@
+{
+  "netlist_sha256": "3355433b3eeaf7ac47b73963f8e62cf6f9952453ae27b00f122468750ced2f0f",
+  "spec_sha256": "0234890f83ecaaaf05de735de2cc7447a0e00173abd0982fbbc575506cf03ac4",
+  "ngspice_version": "** ngspice-47 : Circuit level simulation program",
+  "l2_status": "PASS",
+  "l7_status": "WARN",
+  "conditionals": [
+    "[L7] bl:glm-5 提出 3 条仿真未裁决的疑点，需人工确认",
+    "[L7] bl:qwen4-max 提出 6 条仿真未裁决的疑点，需人工确认",
+    "[L7] claude:claude-sonnet-5-5：3/15 项数值相符但电流方向相反",
+    "[L7] claude:claude-sonnet-5-5 提出 4 条仿真未裁决的疑点，需人工确认",
+    "[L7] codex:gpt-6.2-sol 提出 2 条仿真未裁决的疑点，需人工确认"
+  ],
+  "reasons": [],
+  "note": "bl:glm-5 15/15 相符；bl:qwen4-max 15/15 相符；claude:claude-sonnet-5-5 12/15 相符；codex:gpt-6.2-sol 15/15 相符",
+  "thresholds": {
+    "tolerance_pct": 10.0,
+    "abs_floor_v": 0.05,
+    "abs_floor_a": 0.0001
+  },
+  "prompt_sha256": "a634d3c9dc53645ffcb23a84838f03c17200e497c6ae47304ffc6fd798501383",
+  "models": [
+    {
+      "model": "bl:glm-5",
+      "reported_model": null,
+      "endpoint": "dashscope (bl)",
+      "reply": "```json\n{\n  \"predictions\": [\n    {\n      \"id\": \"q1\",\n      \"value\": 3.3\n    },\n    {\n      \"id\": \"q2\",\n      \"value\": 2.0\n    },\n    {\n      \"id\": \"q3\",\n      \"value\": 0.0013\n    },\n    {\n      \"id\": \"q4\",\n      \"value\": -0.0013\n    },\n    {\n      \"id\": \"q5\",\n      \"value\": 0.0013\n    },\n    {\n      \"id\": \"q6\",\n      \"value\": 3.3\n    },\n    {\n      \"id\": \"q7\",\n      \"value\": 2.0\n    },\n    {\n      \"id\": \"q8\",\n      \"value\": 0.0013\n    },\n    {\n      \"id\": \"q9\",\n      \"value\": -0.0013\n    },\n    {\n      \"id\": \"q10\",\n      \"value\": 0.0013\n    },\n    {\n      \"id\": \"q11\",\n      \"value\": 3.3\n    },\n    {\n      \"id\": \"q12\",\n      \"value\": 2.0\n    },\n    {\n      \"id\": \"q13\",\n      \"value\": 0.0013\n    },\n    {\n      \"id\": \"q14\",\n      \"value\": -0.0013\n    },\n    {\n      \"id\": \"q15\",\n      \"value\": 0.0013\n    }\n  ],\n  \"concerns\": [\n    \"理想 LDO 模型未包含频响与稳定性分析所需的极点/零点信息，实际应用需确认环路稳定性。\",\n    \"LED 模型参数 IS 极小，导致正向压降约 2.0V，需确认该参数是否符合所选具体 LED 型号的手册规格。\",\n    \"所有输入电压条件（4.75V-5.25V）均满足 LDO 压差要求（>4.6V），电路始终处于稳压状态，输出恒定。\"\n  ]\n}\n```",
+      "reply_sha256": "726ef788f87b3f7e0f8b03631037af9af3b5922fead6aa2ef9f548a46b263e2d",
+      "status": "ANSWERED",
+      "matched": 15,
+      "sign_flipped": 0,
+      "mismatched": 0,
+      "unanswered": 0,
+      "concerns": [
+        "理想 LDO 模型未包含频响与稳定性分析所需的极点/零点信息，实际应用需确认环路稳定性。",
+        "LED 模型参数 IS 极小，导致正向压降约 2.0V，需确认该参数是否符合所选具体 LED 型号的手册规格。",
+        "所有输入电压条件（4.75V-5.25V）均满足 LDO 压差要求（>4.6V），电路始终处于稳压状态，输出恒定。"
+      ]
+    },
+    {
+      "model": "bl:qwen4-max",
+      "reported_model": null,
+      "endpoint": "dashscope (bl)",
+      "reply": "{\"predictions\": [{\"id\": \"q1\", \"value\": 3.3}, {\"id\": \"q2\", \"value\": 2.0}, {\"id\": \"q3\", \"value\": 0.0013}, {\"id\": \"q4\", \"value\": -0.0013}, {\"id\": \"q5\", \"value\": 0.0013}, {\"id\": \"q6\", \"value\": 3.3}, {\"id\": \"q7\", \"value\": 2.0}, {\"id\": \"q8\", \"value\": 0.0013}, {\"id\": \"q9\", \"value\": -0.0013}, {\"id\": \"q10\", \"value\": 0.0013}, {\"id\": \"q11\", \"value\": 3.3}, {\"id\": \"q12\", \"value\": 2.0}, {\"id\": \"q13\", \"value\": 0.0013}, {\"id\": \"q14\", \"value\": -0.0013}, {\"id\": \"q15\", \"value\": 0.0013}], \"concerns\": [\"IDEAL_LDO 为行为级理想模型：Vout=min(3.3, Vin-1.3)，三个输入电压(4.75/5.0/5.25)下 Vin-1.3 均≥3.45V，故全部处于稳压区，输出恒为 3.3V；模型无静态电流、无输出阻抗、无限流/热保护，实际 LDO 的压差、静态电流与稳定性无法由本仿真验证。\", \"Vin=4.75V 时距离 1.3V 压差门限仅剩 0.15V 余量，若实际器件压差更大或 5V 轨进一步跌落，3V3 会掉出稳压区，需人工确认真实 LDO 的 dropout 规格。\", \"LED 模型 IS=2.104e-20、N=2 对应 Vf≈2.00V @1.3mA，属拟合参数；真实 LED 的 Vf 分散性会显著改变 1kΩ 限流下的电流（亮度），且 1.3mA 对普通指示 LED 偏暗，需确认亮度需求。\", \"U1 为子电路实例，其“电流”测点定义（输入端流入 vs. 输出端流出）在本模型中数值相同(1.3mA)，但若裁决脚本按 Vsense 支路或外部电压源支路取号，符号约定需人工核对。\", \"R1 电流按 (V(LED_A)-V(3V3))/R 定义为负值(-1.3mA)，实际方向为 3V3→R1→LED_A→D1→GND，属正常；报数符号勿误判为反接。\", \"3V3/5V 仅有 10µF 去耦，理想 LDO 零输出阻抗掩盖了真实器件的环路稳定性与瞬态跌落问题，需另行验证。\"]}",
+      "reply_sha256": "a40b8be66bc808b889264cac49ca39a036e3e1c73b8e473d8a5616087652a58d",
+      "status": "ANSWERED",
+      "matched": 15,
+      "sign_flipped": 0,
+      "mismatched": 0,
+      "unanswered": 0,
+      "concerns": [
+        "IDEAL_LDO 为行为级理想模型：Vout=min(3.3, Vin-1.3)，三个输入电压(4.75/5.0/5.25)下 Vin-1.3 均≥3.45V，故全部处于稳压区，输出恒为 3.3V；模型无静态电流、无输出阻抗、无限流/热保护，实际 LDO 的压差、静态电流与稳定性无法由本仿真验证。",
+        "Vin=4.75V 时距离 1.3V 压差门限仅剩 0.15V 余量，若实际器件压差更大或 5V 轨进一步跌落，3V3 会掉出稳压区，需人工确认真实 LDO 的 dropout 规格。",
+        "LED 模型 IS=2.104e-20、N=2 对应 Vf≈2.00V @1.3mA，属拟合参数；真实 LED 的 Vf 分散性会显著改变 1kΩ 限流下的电流（亮度），且 1.3mA 对普通指示 LED 偏暗，需确认亮度需求。",
+        "U1 为子电路实例，其“电流”测点定义（输入端流入 vs. 输出端流出）在本模型中数值相同(1.3mA)，但若裁决脚本按 Vsense 支路或外部电压源支路取号，符号约定需人工核对。",
+        "R1 电流按 (V(LED_A)-V(3V3))/R 定义为负值(-1.3mA)，实际方向为 3V3→R1→LED_A→D1→GND，属正常；报数符号勿误判为反接。",
+        "3V3/5V 仅有 10µF 去耦，理想 LDO 零输出阻抗掩盖了真实器件的环路稳定性与瞬态跌落问题，需另行验证。"
+      ]
+    },
+    {
+      "model": "claude:claude-sonnet-5-5",
+      "reported_model": "claude-sonnet-5-5",
+      "endpoint": "api.aigocode.app",
+      "reply": "{\"predictions\":[{\"id\":\"q1\",\"value\":3.3},{\"id\":\"q2\",\"value\":1.999},{\"id\":\"q3\",\"value\":0.001301},{\"id\":\"q4\",\"value\":0.001301},{\"id\":\"q5\",\"value\":0.001301},{\"id\":\"q6\",\"value\":3.3},{\"id\":\"q7\",\"value\":1.999},{\"id\":\"q8\",\"value\":0.001301},{\"id\":\"q9\",\"value\":0.001301},{\"id\":\"q10\",\"value\":0.001301},{\"id\":\"q11\",\"value\":3.3},{\"id\":\"q12\",\"value\":1.999},{\"id\":\"q13\",\"value\":0.001301},{\"id\":\"q14\",\"value\":0.001301},{\"id\":\"q15\",\"value\":0.001301}],\"concerns\":[\"LED 模型 IS=2.1e-20、N=2，正向压降约 2.0V，在 3.3V 下约 1.3mA，亮度可能偏低，需确认 LED 实际参数。\",\"LDO 为理想行为模型，压差 1.3V 过大；4.75V 输入时余量仅 0.15V，若实际压差更大或输入跌落，3V3 将无法稳定。\",\"LDO 无限流、无热/反向保护，且无输出最小负载或稳定性模型；C1/C2 为 10µF，真实 LDO 的稳定性和 ESR 要求需人工确认。\",\"D1 与 R1 构成的负载电流很小，不能代表真实 3V3 轨的其他负载。\"]}",
+      "reply_sha256": "896fb04c862802beb7b491bde396f97e884987110df7e21a84d2d3c9a0aa68a9",
+      "status": "ANSWERED",
+      "matched": 12,
+      "sign_flipped": 3,
+      "mismatched": 0,
+      "unanswered": 0,
+      "concerns": [
+        "LED 模型 IS=2.1e-20、N=2，正向压降约 2.0V，在 3.3V 下约 1.3mA，亮度可能偏低，需确认 LED 实际参数。",
+        "LDO 为理想行为模型，压差 1.3V 过大；4.75V 输入时余量仅 0.15V，若实际压差更大或输入跌落，3V3 将无法稳定。",
+        "LDO 无限流、无热/反向保护，且无输出最小负载或稳定性模型；C1/C2 为 10µF，真实 LDO 的稳定性和 ESR 要求需人工确认。",
+        "D1 与 R1 构成的负载电流很小，不能代表真实 3V3 轨的其他负载。"
+      ]
+    },
+    {
+      "model": "codex:gpt-6.2-sol",
+      "reported_model": null,
+      "endpoint": "code.ylsagi.com",
+      "reply": "{\n  \"predictions\": [\n    {\"id\": \"q1\", \"value\": 3.3},\n    {\"id\": \"q2\", \"value\": 2.0},\n    {\"id\": \"q3\", \"value\": 0.0013},\n    {\"id\": \"q4\", \"value\": -0.0013},\n    {\"id\": \"q5\", \"value\": 0.0013},\n    {\"id\": \"q6\", \"value\": 3.3},\n    {\"id\": \"q7\", \"value\": 2.0},\n    {\"id\": \"q8\", \"value\": 0.0013},\n    {\"id\": \"q9\", \"value\": -0.0013},\n    {\"id\": \"q10\", \"value\": 0.0013},\n    {\"id\": \"q11\", \"value\": 3.3},\n    {\"id\": \"q12\", \"value\": 2.0},\n    {\"id\": \"q13\", \"value\": 0.0013},\n    {\"id\": \"q14\", \"value\": -0.0013},\n    {\"id\": \"q15\", \"value\": 0.0013}\n  ],\n  \"concerns\": [\n    \"需核对实际 LDO 在最低输入电压 4.75 V、最大负载和温度极限下能否维持 3.3 V，并确认输出电容的有效容值和 ESR 满足稳定性要求；理想模型的直流工作点无法验证这些条件。\",\n    \"需确认所选 LED 在约 1.3 mA 下的亮度是否达标，并考虑正向压降随温度和批次的变化。\"\n  ]\n}",
+      "reply_sha256": "e137aa9d541a9d060c1fe77ec3ba82887d8bba8d222f26562c659b425d0bcfbd",
+      "status": "ANSWERED",
+      "matched": 15,
+      "sign_flipped": 0,
+      "mismatched": 0,
+      "unanswered": 0,
+      "concerns": [
+        "需核对实际 LDO 在最低输入电压 4.75 V、最大负载和温度极限下能否维持 3.3 V，并确认输出电容的有效容值和 ESR 满足稳定性要求；理想模型的直流工作点无法验证这些条件。",
+        "需确认所选 LED 在约 1.3 mA 下的亮度是否达标，并考虑正向压降随温度和批次的变化。"
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "q1",
+      "vin_v": 4.75,
+      "quantity": "voltage",
+      "target": "3V3",
+      "simulated": 3.3,
+      "answers": {
+        "bl:glm-5": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        },
+        "bl:qwen4-max": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        },
+        "claude:claude-sonnet-5-5": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        },
+        "codex:gpt-6.2-sol": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q2",
+      "vin_v": 4.75,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 2.000006,
+      "answers": {
+        "bl:glm-5": {
+          "value": 2.0,
+          "verdict": "MATCH"
+        },
+        "bl:qwen4-max": {
+          "value": 2.0,
+          "verdict": "MATCH"
+        },
+        "claude:claude-sonnet-5-5": {
+          "value": 1.999,
+          "verdict": "MATCH"
+        },
+        "codex:gpt-6.2-sol": {
+          "value": 2.0,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q3",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": 0.001300156,
+      "answers": {
+        "bl:glm-5": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        },
+        "bl:qwen4-max": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        },
+        "claude:claude-sonnet-5-5": {
+          "value": 0.001301,
+          "verdict": "MATCH"
+        },
+        "codex:gpt-6.2-sol": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q4",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": -0.0012999939999999998,
+      "answers": {
+        "bl:glm-5": {
+          "value": -0.0013,
+          "verdict": "MATCH"
+        },
+        "bl:qwen4-max": {
+          "value": -0.0013,
+          "verdict": "MATCH"
+        },
+        "claude:claude-sonnet-5-5": {
+          "value": 0.001301,
+          "verdict": "SIGN_FLIP"
+        },
+        "codex:gpt-6.2-sol": {
+          "value": -0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "SPLIT"
+    },
+    {
+      "id": "q5",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "U1",
+      "simulated": 0.001299994,
+      "answers": {
+        "bl:glm-5": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        },
+        "bl:qwen4-max": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        },
+        "claude:claude-sonnet-5-5": {
+          "value": 0.001301,
+          "verdict": "MATCH"
+        },
+        "codex:gpt-6.2-sol": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q6",
+      "vin_v": 5.0,
+      "quantity": "voltage",
+      "target": "3V3",
+      "simulated": 3.3,
+      "answers": {
+        "bl:glm-5": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        },
+        "bl:qwen4-max": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        },
+        "claude:claude-sonnet-5-5": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        },
+        "codex:gpt-6.2-sol": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q7",
+      "vin_v": 5.0,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 2.000006,
+      "answers": {
+        "bl:glm-5": {
+          "value": 2.0,
+          "verdict": "MATCH"
+        },
+        "bl:qwen4-max": {
+          "value": 2.0,
+          "verdict": "MATCH"
+        },
+        "claude:claude-sonnet-5-5": {
+          "value": 1.999,
+          "verdict": "MATCH"
+        },
+        "codex:gpt-6.2-sol": {
+          "value": 2.0,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q8",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": 0.001300164,
+      "answers": {
+        "bl:glm-5": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        },
+        "bl:qwen4-max": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        },
+        "claude:claude-sonnet-5-5": {
+          "value": 0.001301,
+          "verdict": "MATCH"
+        },
+        "codex:gpt-6.2-sol": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q9",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": -0.0012999939999999998,
+      "answers": {
+        "bl:glm-5": {
+          "value": -0.0013,
+          "verdict": "MATCH"
+        },
+        "bl:qwen4-max": {
+          "value": -0.0013,
+          "verdict": "MATCH"
+        },
+        "claude:claude-sonnet-5-5": {
+          "value": 0.001301,
+          "verdict": "SIGN_FLIP"
+        },
+        "codex:gpt-6.2-sol": {
+          "value": -0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "SPLIT"
+    },
+    {
+      "id": "q10",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "U1",
+      "simulated": 0.001299994,
+      "answers": {
+        "bl:glm-5": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        },
+        "bl:qwen4-max": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        },
+        "claude:claude-sonnet-5-5": {
+          "value": 0.001301,
+          "verdict": "MATCH"
+        },
+        "codex:gpt-6.2-sol": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q11",
+      "vin_v": 5.25,
+      "quantity": "voltage",
+      "target": "3V3",
+      "simulated": 3.3,
+      "answers": {
+        "bl:glm-5": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        },
+        "bl:qwen4-max": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        },
+        "claude:claude-sonnet-5-5": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        },
+        "codex:gpt-6.2-sol": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q12",
+      "vin_v": 5.25,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 2.000006,
+      "answers": {
+        "bl:glm-5": {
+          "value": 2.0,
+          "verdict": "MATCH"
+        },
+        "bl:qwen4-max": {
+          "value": 2.0,
+          "verdict": "MATCH"
+        },
+        "claude:claude-sonnet-5-5": {
+          "value": 1.999,
+          "verdict": "MATCH"
+        },
+        "codex:gpt-6.2-sol": {
+          "value": 2.0,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q13",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": 0.001300172,
+      "answers": {
+        "bl:glm-5": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        },
+        "bl:qwen4-max": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        },
+        "claude:claude-sonnet-5-5": {
+          "value": 0.001301,
+          "verdict": "MATCH"
+        },
+        "codex:gpt-6.2-sol": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q14",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": -0.0012999939999999998,
+      "answers": {
+        "bl:glm-5": {
+          "value": -0.0013,
+          "verdict": "MATCH"
+        },
+        "bl:qwen4-max": {
+          "value": -0.0013,
+          "verdict": "MATCH"
+        },
+        "claude:claude-sonnet-5-5": {
+          "value": 0.001301,
+          "verdict": "SIGN_FLIP"
+        },
+        "codex:gpt-6.2-sol": {
+          "value": -0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "SPLIT"
+    },
+    {
+      "id": "q15",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "U1",
+      "simulated": 0.001299994,
+      "answers": {
+        "bl:glm-5": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        },
+        "bl:qwen4-max": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        },
+        "claude:claude-sonnet-5-5": {
+          "value": 0.001301,
+          "verdict": "MATCH"
+        },
+        "codex:gpt-6.2-sol": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    }
+  ]
+}

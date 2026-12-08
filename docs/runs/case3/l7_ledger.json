@@ -1,0 +1,486 @@
+{
+  "netlist_sha256": "a327c89c902f2328f02939e08e1454ab4b4faeb9b1a475d109f18af5c3b006a5",
+  "spec_sha256": "887f6adc761ae65ed63b436e4cdd36c57b8f86e813abae3fda03d1685a0b2a4b",
+  "ngspice_version": "** ngspice-47 : Circuit level simulation program",
+  "l2_status": "PASS",
+  "l7_status": "WARN",
+  "conditionals": [
+    "[L7] bl:glm-5 提出 3 条仿真未裁决的疑点，需人工确认",
+    "[L7] bl:qwen4-max 提出 5 条仿真未裁决的疑点，需人工确认",
+    "[L7] claude:claude-sonnet-5-5 提出 5 条仿真未裁决的疑点，需人工确认",
+    "[L7] codex:gpt-6.2-sol 提出 2 条仿真未裁决的疑点，需人工确认"
+  ],
+  "reasons": [],
+  "note": "bl:glm-5 15/15 相符；bl:qwen4-max 15/15 相符；claude:claude-sonnet-5-5 15/15 相符；codex:gpt-6.2-sol 15/15 相符",
+  "thresholds": {
+    "tolerance_pct": 10.0,
+    "abs_floor_v": 0.05,
+    "abs_floor_a": 0.0001
+  },
+  "prompt_sha256": "750b0cd15dd7dffedda6853802015a7444bc08420c2b8553a142f16ddc569017",
+  "models": [
+    {
+      "model": "bl:glm-5",
+      "reported_model": null,
+      "endpoint": "dashscope (bl)",
+      "reply": "```json\n{\n  \"predictions\": [\n    {\n      \"id\": \"q1\",\n      \"value\": 1.99\n    },\n    {\n      \"id\": \"q2\",\n      \"value\": -4.02e-11\n    },\n    {\n      \"id\": \"q3\",\n      \"value\": 0.00276\n    },\n    {\n      \"id\": \"q4\",\n      \"value\": 0.038\n    },\n    {\n      \"id\": \"q5\",\n      \"value\": 0.00276\n    },\n    {\n      \"id\": \"q6\",\n      \"value\": 2.0\n    },\n    {\n      \"id\": \"q7\",\n      \"value\": -4.02e-11\n    },\n    {\n      \"id\": \"q8\",\n      \"value\": 0.003\n    },\n    {\n      \"id\": \"q9\",\n      \"value\": 0.04\n    },\n    {\n      \"id\": \"q10\",\n      \"value\": 0.003\n    },\n    {\n      \"id\": \"q11\",\n      \"value\": 2.01\n    },\n    {\n      \"id\": \"q12\",\n      \"value\": -4.02e-11\n    },\n    {\n      \"id\": \"q13\",\n      \"value\": 0.00324\n    },\n    {\n      \"id\": \"q14\",\n      \"value\": 0.042\n    },\n    {\n      \"id\": \"q15\",\n      \"value\": 0.00324\n    }\n  ],\n  \"concerns\": [\n    \"二极管 D1 连接方向为阳极接地、阴极接电源，在正常供电下处于反向偏置状态，仅存在极小的反向漏电流。需确认该元件是否作为电源反接保护使用。\",\n    \"D2 模型参数 IS 极小 (4.8e-20A)，这通常对应高亮 LED，正向导通压降会比普通二极管高。预测其压降约为 2.0V。\",\n    \"RK1_COIL 为 125Ω，在 5V 供电下功耗约 200mW，需确认该电阻封装功率是否满足要求。\"\n  ]\n}\n```",
+      "reply_sha256": "7d7e847aceb4193724861a47b44814da500e85fc63b52cea5576445477529c7b",
+      "status": "ANSWERED",
+      "matched": 15,
+      "sign_flipped": 0,
+      "mismatched": 0,
+      "unanswered": 0,
+      "concerns": [
+        "二极管 D1 连接方向为阳极接地、阴极接电源，在正常供电下处于反向偏置状态，仅存在极小的反向漏电流。需确认该元件是否作为电源反接保护使用。",
+        "D2 模型参数 IS 极小 (4.8e-20A)，这通常对应高亮 LED，正向导通压降会比普通二极管高。预测其压降约为 2.0V。",
+        "RK1_COIL 为 125Ω，在 5V 供电下功耗约 200mW，需确认该电阻封装功率是否满足要求。"
+      ]
+    },
+    {
+      "model": "bl:qwen4-max",
+      "reported_model": null,
+      "endpoint": "dashscope (bl)",
+      "reply": "{\"predictions\": [{\"id\": \"q1\", \"value\": 1.9956}, {\"id\": \"q2\", \"value\": -4.5e-11}, {\"id\": \"q3\", \"value\": 0.0027544}, {\"id\": \"q4\", \"value\": 0.038}, {\"id\": \"q5\", \"value\": 0.0027544}, {\"id\": \"q6\", \"value\": 2.0}, {\"id\": \"q7\", \"value\": -4.52e-11}, {\"id\": \"q8\", \"value\": 0.003}, {\"id\": \"q9\", \"value\": 0.04}, {\"id\": \"q10\", \"value\": 0.003}, {\"id\": \"q11\", \"value\": 2.0041}, {\"id\": \"q12\", \"value\": -4.55e-11}, {\"id\": \"q13\", \"value\": 0.0032459}, {\"id\": \"q14\", \"value\": 0.042}, {\"id\": \"q15\", \"value\": 0.0032459}], \"concerns\": [\"D1 阳极接 GND、阴极接 5V，正常工作时全程反偏，仅有 ~4e-11 A 反向漏流（加 gmin 约 4.5e-11 A），仿真上等价于开路；若其意图是继电器线圈续流二极管，则线圈直接跨接理想电源、回路中没有任何开关器件，续流路径在本网表中无法体现，需人工确认开关/驱动元件是否漏画。\", \"继电器线圈 RK1_COIL(125Ω) 直接并在电源上，始终吸合且无驱动/限流控制，静态耗流 38~42 mA、耗散约 0.18~0.22 W，需确认线圈额定电压/功率与常通设计是否符合意图。\", \"D2 的 IS=4.86e-20、N=2 使 3 mA 时正向压降约 2.0 V，模型参数与常见 LED 拟合差异较大，且 5V±5% 变化时 LED 电流变化约 ±9%（1 kΩ 限流裕量偏小），亮度一致性需确认。\", \"网表中 K1 的电流以 RK1_COIL 支路电流为准（网表无独立开关触点模型），若裁决按其它位号定义可能不匹配。\", \"D1 的极小反向电流预测包含 ngspice 默认 gmin=1e-12 的贡献（约 -gmin*Vin），若仿真器关闭 gmin 则结果回到 -IS≈-4.02e-11 A。\"]}",
+      "reply_sha256": "d7c872de74fca8d1bf1ae582fad88655f2370e82fc43405caf564d38534be2b2",
+      "status": "ANSWERED",
+      "matched": 15,
+      "sign_flipped": 0,
+      "mismatched": 0,
+      "unanswered": 0,
+      "concerns": [
+        "D1 阳极接 GND、阴极接 5V，正常工作时全程反偏，仅有 ~4e-11 A 反向漏流（加 gmin 约 4.5e-11 A），仿真上等价于开路；若其意图是继电器线圈续流二极管，则线圈直接跨接理想电源、回路中没有任何开关器件，续流路径在本网表中无法体现，需人工确认开关/驱动元件是否漏画。",
+        "继电器线圈 RK1_COIL(125Ω) 直接并在电源上，始终吸合且无驱动/限流控制，静态耗流 38~42 mA、耗散约 0.18~0.22 W，需确认线圈额定电压/功率与常通设计是否符合意图。",
+        "D2 的 IS=4.86e-20、N=2 使 3 mA 时正向压降约 2.0 V，模型参数与常见 LED 拟合差异较大，且 5V±5% 变化时 LED 电流变化约 ±9%（1 kΩ 限流裕量偏小），亮度一致性需确认。",
+        "网表中 K1 的电流以 RK1_COIL 支路电流为准（网表无独立开关触点模型），若裁决按其它位号定义可能不匹配。",
+        "D1 的极小反向电流预测包含 ngspice 默认 gmin=1e-12 的贡献（约 -gmin*Vin），若仿真器关闭 gmin 则结果回到 -IS≈-4.02e-11 A。"
+      ]
+    },
+    {
+      "model": "claude:claude-sonnet-5-5",
+      "reported_model": "claude-sonnet-5-5",
+      "endpoint": "api.aigocode.app",
+      "reply": "{\"predictions\": [\n{\"id\":\"q1\",\"value\":1.9946},\n{\"id\":\"q2\",\"value\":-4.5e-11},\n{\"id\":\"q3\",\"value\":0.0027554},\n{\"id\":\"q4\",\"value\":0.038},\n{\"id\":\"q5\",\"value\":0.0027554},\n{\"id\":\"q6\",\"value\":1.9990},\n{\"id\":\"q7\",\"value\":-4.5e-11},\n{\"id\":\"q8\",\"value\":0.0030010},\n{\"id\":\"q9\",\"value\":0.04},\n{\"id\":\"q10\",\"value\":0.0030010},\n{\"id\":\"q11\",\"value\":2.0030},\n{\"id\":\"q12\",\"value\":-4.5e-11},\n{\"id\":\"q13\",\"value\":0.0032470},\n{\"id\":\"q14\",\"value\":0.042},\n{\"id\":\"q15\",\"value\":0.0032470}\n],\n\"concerns\": [\n\"D1 的阳极接地、阴极接 5V，处于反向偏置，仅有约 pA～10 pA 量级的漏电流。若它是继电器线圈的续流二极管，方向是正确的，但需确认实际用途。\",\n\"D2 作为 LED 模型，IS=4.86e-20、N=2，正向压降约 2.0 V，R1 限流约 2.8～3.2 mA。需确认 LED 亮度是否足够。\",\n\"网表中的元件位号是 RK1_COIL，题目中的 K1 按该线圈电阻处理，电流为 Vin/125。该线圈取电约 38～42 mA，需确认 5V 电源和驱动能力足够。\",\n\"线圈直接并在 5V 与 GND 之间，没有开关或驱动管，继电器会一直吸合，需确认设计意图。\",\n\"D1 的反向漏电流数值受仿真器 gmin 影响，预测值只是量级估计。\"\n]}",
+      "reply_sha256": "47c402129d3698afb93798e974de2062deb66917afef781e28be8dbdfba100da",
+      "status": "ANSWERED",
+      "matched": 15,
+      "sign_flipped": 0,
+      "mismatched": 0,
+      "unanswered": 0,
+      "concerns": [
+        "D1 的阳极接地、阴极接 5V，处于反向偏置，仅有约 pA～10 pA 量级的漏电流。若它是继电器线圈的续流二极管，方向是正确的，但需确认实际用途。",
+        "D2 作为 LED 模型，IS=4.86e-20、N=2，正向压降约 2.0 V，R1 限流约 2.8～3.2 mA。需确认 LED 亮度是否足够。",
+        "网表中的元件位号是 RK1_COIL，题目中的 K1 按该线圈电阻处理，电流为 Vin/125。该线圈取电约 38～42 mA，需确认 5V 电源和驱动能力足够。",
+        "线圈直接并在 5V 与 GND 之间，没有开关或驱动管，继电器会一直吸合，需确认设计意图。",
+        "D1 的反向漏电流数值受仿真器 gmin 影响，预测值只是量级估计。"
+      ]
+    },
+    {
+      "model": "codex:gpt-6.2-sol",
+      "reported_model": null,
+      "endpoint": "code.ylsagi.com",
+      "reply": "{\n  \"predictions\": [\n    {\"id\": \"q1\", \"value\": 1.995582},\n    {\"id\": \"q2\", \"value\": -4.498154e-11},\n    {\"id\": \"q3\", \"value\": 0.002754418},\n    {\"id\": \"q4\", \"value\": 0.038},\n    {\"id\": \"q5\", \"value\": 0.002754418},\n    {\"id\": \"q6\", \"value\": 2.0},\n    {\"id\": \"q7\", \"value\": -4.523155e-11},\n    {\"id\": \"q8\", \"value\": 0.003},\n    {\"id\": \"q9\", \"value\": 0.04},\n    {\"id\": \"q10\", \"value\": 0.003},\n    {\"id\": \"q11\", \"value\": 2.004076},\n    {\"id\": \"q12\", \"value\": -4.548156e-11},\n    {\"id\": \"q13\", \"value\": 0.003245924},\n    {\"id\": \"q14\", \"value\": 0.042},\n    {\"id\": \"q15\", \"value\": 0.003245924}\n  ],\n  \"concerns\": [\n    \"若 D1 用作续流二极管，需核对实际开关拓扑中是否存在完整的关断续流回路，并确认 D1 的反向耐压和脉冲电流额定值；线圈的纯电阻模型无法验证关断尖峰。\",\n    \"需按 K1 的规格确认其在最低供电电压 4.75 V、最不利温度及线圈公差下仍能可靠吸合；直流线圈电流不能证明触点已动作。\"\n  ]\n}",
+      "reply_sha256": "f344f96e67d9021e4de46d12c5a10281b6adb8e935d1af38547e4a475c78d036",
+      "status": "ANSWERED",
+      "matched": 15,
+      "sign_flipped": 0,
+      "mismatched": 0,
+      "unanswered": 0,
+      "concerns": [
+        "若 D1 用作续流二极管，需核对实际开关拓扑中是否存在完整的关断续流回路，并确认 D1 的反向耐压和脉冲电流额定值；线圈的纯电阻模型无法验证关断尖峰。",
+        "需按 K1 的规格确认其在最低供电电压 4.75 V、最不利温度及线圈公差下仍能可靠吸合；直流线圈电流不能证明触点已动作。"
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "q1",
+      "vin_v": 4.75,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 1.99561,
+      "answers": {
+        "bl:glm-5": {
+          "value": 1.99,
+          "verdict": "MATCH"
+        },
+        "bl:qwen4-max": {
+          "value": 1.9956,
+          "verdict": "MATCH"
+        },
+        "claude:claude-sonnet-5-5": {
+          "value": 1.9946,
+          "verdict": "MATCH"
+        },
+        "codex:gpt-6.2-sol": {
+          "value": 1.995582,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q2",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": -4.49815e-11,
+      "answers": {
+        "bl:glm-5": {
+          "value": -4.02e-11,
+          "verdict": "MATCH"
+        },
+        "bl:qwen4-max": {
+          "value": -4.5e-11,
+          "verdict": "MATCH"
+        },
+        "claude:claude-sonnet-5-5": {
+          "value": -4.5e-11,
+          "verdict": "MATCH"
+        },
+        "codex:gpt-6.2-sol": {
+          "value": -4.498154e-11,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q3",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "D2",
+      "simulated": 0.002755935,
+      "answers": {
+        "bl:glm-5": {
+          "value": 0.00276,
+          "verdict": "MATCH"
+        },
+        "bl:qwen4-max": {
+          "value": 0.0027544,
+          "verdict": "MATCH"
+        },
+        "claude:claude-sonnet-5-5": {
+          "value": 0.0027554,
+          "verdict": "MATCH"
+        },
+        "codex:gpt-6.2-sol": {
+          "value": 0.002754418,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q4",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "K1",
+      "simulated": 0.038,
+      "answers": {
+        "bl:glm-5": {
+          "value": 0.038,
+          "verdict": "MATCH"
+        },
+        "bl:qwen4-max": {
+          "value": 0.038,
+          "verdict": "MATCH"
+        },
+        "claude:claude-sonnet-5-5": {
+          "value": 0.038,
+          "verdict": "MATCH"
+        },
+        "codex:gpt-6.2-sol": {
+          "value": 0.038,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q5",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": 0.00275439,
+      "answers": {
+        "bl:glm-5": {
+          "value": 0.00276,
+          "verdict": "MATCH"
+        },
+        "bl:qwen4-max": {
+          "value": 0.0027544,
+          "verdict": "MATCH"
+        },
+        "claude:claude-sonnet-5-5": {
+          "value": 0.0027554,
+          "verdict": "MATCH"
+        },
+        "codex:gpt-6.2-sol": {
+          "value": 0.002754418,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q6",
+      "vin_v": 5.0,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 2.000016,
+      "answers": {
+        "bl:glm-5": {
+          "value": 2.0,
+          "verdict": "MATCH"
+        },
+        "bl:qwen4-max": {
+          "value": 2.0,
+          "verdict": "MATCH"
+        },
+        "claude:claude-sonnet-5-5": {
+          "value": 1.999,
+          "verdict": "MATCH"
+        },
+        "codex:gpt-6.2-sol": {
+          "value": 2.0,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q7",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": -4.52316e-11,
+      "answers": {
+        "bl:glm-5": {
+          "value": -4.02e-11,
+          "verdict": "MATCH"
+        },
+        "bl:qwen4-max": {
+          "value": -4.52e-11,
+          "verdict": "MATCH"
+        },
+        "claude:claude-sonnet-5-5": {
+          "value": -4.5e-11,
+          "verdict": "MATCH"
+        },
+        "codex:gpt-6.2-sol": {
+          "value": -4.523155e-11,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q8",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "D2",
+      "simulated": 0.003000987,
+      "answers": {
+        "bl:glm-5": {
+          "value": 0.003,
+          "verdict": "MATCH"
+        },
+        "bl:qwen4-max": {
+          "value": 0.003,
+          "verdict": "MATCH"
+        },
+        "claude:claude-sonnet-5-5": {
+          "value": 0.003001,
+          "verdict": "MATCH"
+        },
+        "codex:gpt-6.2-sol": {
+          "value": 0.003,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q9",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "K1",
+      "simulated": 0.04,
+      "answers": {
+        "bl:glm-5": {
+          "value": 0.04,
+          "verdict": "MATCH"
+        },
+        "bl:qwen4-max": {
+          "value": 0.04,
+          "verdict": "MATCH"
+        },
+        "claude:claude-sonnet-5-5": {
+          "value": 0.04,
+          "verdict": "MATCH"
+        },
+        "codex:gpt-6.2-sol": {
+          "value": 0.04,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q10",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": 0.002999984,
+      "answers": {
+        "bl:glm-5": {
+          "value": 0.003,
+          "verdict": "MATCH"
+        },
+        "bl:qwen4-max": {
+          "value": 0.003,
+          "verdict": "MATCH"
+        },
+        "claude:claude-sonnet-5-5": {
+          "value": 0.003001,
+          "verdict": "MATCH"
+        },
+        "codex:gpt-6.2-sol": {
+          "value": 0.003,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q11",
+      "vin_v": 5.25,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 2.004085,
+      "answers": {
+        "bl:glm-5": {
+          "value": 2.01,
+          "verdict": "MATCH"
+        },
+        "bl:qwen4-max": {
+          "value": 2.0041,
+          "verdict": "MATCH"
+        },
+        "claude:claude-sonnet-5-5": {
+          "value": 2.003,
+          "verdict": "MATCH"
+        },
+        "codex:gpt-6.2-sol": {
+          "value": 2.004076,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q12",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": -4.54816e-11,
+      "answers": {
+        "bl:glm-5": {
+          "value": -4.02e-11,
+          "verdict": "MATCH"
+        },
+        "bl:qwen4-max": {
+          "value": -4.55e-11,
+          "verdict": "MATCH"
+        },
+        "claude:claude-sonnet-5-5": {
+          "value": -4.5e-11,
+          "verdict": "MATCH"
+        },
+        "codex:gpt-6.2-sol": {
+          "value": -4.548156e-11,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q13",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "D2",
+      "simulated": 0.003246567,
+      "answers": {
+        "bl:glm-5": {
+          "value": 0.00324,
+          "verdict": "MATCH"
+        },
+        "bl:qwen4-max": {
+          "value": 0.0032459,
+          "verdict": "MATCH"
+        },
+        "claude:claude-sonnet-5-5": {
+          "value": 0.003247,
+          "verdict": "MATCH"
+        },
+        "codex:gpt-6.2-sol": {
+          "value": 0.003245924,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q14",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "K1",
+      "simulated": 0.042,
+      "answers": {
+        "bl:glm-5": {
+          "value": 0.042,
+          "verdict": "MATCH"
+        },
+        "bl:qwen4-max": {
+          "value": 0.042,
+          "verdict": "MATCH"
+        },
+        "claude:claude-sonnet-5-5": {
+          "value": 0.042,
+          "verdict": "MATCH"
+        },
+        "codex:gpt-6.2-sol": {
+          "value": 0.042,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q15",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": 0.0032459150000000003,
+      "answers": {
+        "bl:glm-5": {
+          "value": 0.00324,
+          "verdict": "MATCH"
+        },
+        "bl:qwen4-max": {
+          "value": 0.0032459,
+          "verdict": "MATCH"
+        },
+        "claude:claude-sonnet-5-5": {
+          "value": 0.003247,
+          "verdict": "MATCH"
+        },
+        "codex:gpt-6.2-sol": {
+          "value": 0.003245924,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    }
+  ]
+}

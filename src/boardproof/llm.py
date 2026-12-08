@@ -114,6 +114,7 @@ def _chat_reply(data: object, endpoint: str) -> Reply:
 
 
 def _ask_bl(model: str, prompt: str) -> Reply:
+    # --output json 只影响错误输出；成功时 stdout 就是回复正文。
     with tempfile.TemporaryDirectory() as tmp:
         messages = Path(tmp) / "messages.json"
         messages.write_text(
@@ -123,17 +124,14 @@ def _ask_bl(model: str, prompt: str) -> Reply:
         out = _run(
             [
                 "bl", "text", "chat", "--model", model, "--messages-file", str(messages),
-                "--output", "json", "--max-tokens", "8192",
+                "--max-tokens", "8192",
             ],
             tmp,
         )
-    data = json.loads(out)
-    if isinstance(data, dict) and "choices" in data:
-        return _chat_reply(data, "dashscope (bl)")
-    for key in ("content", "text"):
-        if isinstance(data, dict) and isinstance(data.get(key), str):
-            return Reply(data[key], data.get("model"), "dashscope (bl)")
-    raise ModelError(f"回复结构无法识别：{out[:300]}")
+    text = out.strip()
+    if not text:
+        raise ModelError("bl 未返回内容")
+    return Reply(text, None, "dashscope (bl)")
 
 
 def _ask_openai(model: str, prompt: str) -> Reply:

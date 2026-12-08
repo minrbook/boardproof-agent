@@ -99,6 +99,8 @@ def build_prompt(l2_result: L2Result, questions: list[dict[str, Any]]) -> str:
             "## 网络名到 SPICE 节点",
             json.dumps(l2_result.details.get("node_map") or {}, ensure_ascii=False),
             "供电为接在供电网络与节点 0 之间的理想直流电压源，电压为各问题的 vin_v。",
+            "电流正方向为「元件第一个节点流向第二个节点」；电阻为 (V(节点1) − V(节点2)) / R，"
+            "二极管为阳极减阴极，负值表示实际方向相反。",
             "",
             "## 问题",
             "voltage 的 target 是网络名，单位 V；current 的 target 是元件位号，单位 A。",
@@ -137,10 +139,22 @@ def parse_reply(text: str) -> tuple[dict[str, float], list[str]]:
     return values, concerns
 
 
-def _matches(question: dict[str, Any], value: float, limits: dict[str, float]) -> bool:
+def _allowed(question: dict[str, Any], limits: dict[str, float]) -> float:
     floor = limits["abs_floor_v" if question["quantity"] == "voltage" else "abs_floor_a"]
-    allowed = max(floor, abs(question["simulated"]) * limits["tolerance_pct"] / 100.0)
-    return abs(value - question["simulated"]) <= allowed
+    return max(floor, abs(question["simulated"]) * limits["tolerance_pct"] / 100.0)
+
+
+def _verdict(question: dict[str, Any], value: float | None, limits: dict[str, float]) -> str:
+    """数值相符记 MATCH，电流数值相符但方向相反记 SIGN_FLIP，其余按不符或未作答。"""
+    if value is None:
+        return "NO_ANSWER"
+    simulated = question["simulated"]
+    allowed = _allowed(question, limits)
+    if abs(value - simulated) <= allowed:
+        return "MATCH"
+    if question["quantity"] == "current" and abs(value + simulated) <= allowed:
+        return "SIGN_FLIP"
+    return "MISMATCH"
 
 
 def _consensus(verdicts: list[str]) -> str:
@@ -198,22 +212,24 @@ def run(
             conditionals.append(f"[L7] {label} 调用或解析失败：{exc}")
             continue
 
-        counts = {"MATCH": 0, "MISMATCH": 0, "NO_ANSWER": 0}
+        counts = {"MATCH": 0, "SIGN_FLIP": 0, "MISMATCH": 0, "NO_ANSWER": 0}
         for q in questions:
             value = values.get(q["id"])
-            if value is None:
-                verdict = "NO_ANSWER"
-            else:
-                verdict = "MATCH" if _matches(q, value, limits) else "MISMATCH"
+            verdict = _verdict(q, value, limits)
             counts[verdict] += 1
             answers[q["id"]][label] = {"value": value, "verdict": verdict}
         record.update(
             status="ANSWERED",
             matched=counts["MATCH"],
+            sign_flipped=counts["SIGN_FLIP"],
             mismatched=counts["MISMATCH"],
             unanswered=counts["NO_ANSWER"],
             concerns=concerns,
         )
+        if counts["SIGN_FLIP"]:
+            conditionals.append(
+                f"[L7] {label}：{counts['SIGN_FLIP']}/{len(questions)} 项数值相符但电流方向相反"
+            )
         wrong = counts["MISMATCH"] + counts["NO_ANSWER"]
         if wrong:
             conditionals.append(
@@ -262,7 +278,8 @@ def render_markdown(result: L7Result) -> str:
             lines.append(
                 f"- `{m['model']}`（服务端报告：{m.get('reported_model') or '未提供'}，"
                 f"接口：{m.get('endpoint') or '未知'}）：相符 {m['matched']}，"
-                f"不符 {m['mismatched']}，未答 {m['unanswered']}"
+                f"方向相反 {m.get('sign_flipped', 0)}，不符 {m['mismatched']}，"
+                f"未答 {m['unanswered']}"
             )
         else:
             lines.append(f"- `{m['model']}`：失败，{m['error']}")
@@ -277,7 +294,7 @@ def render_markdown(result: L7Result) -> str:
                 if answer is None or answer["value"] is None:
                     cells.append("—")
                 else:
-                    mark = "✅" if answer["verdict"] == "MATCH" else "❌"
+                    mark = {"MATCH": "✅", "SIGN_FLIP": "↔", "MISMATCH": "❌"}[answer["verdict"]]
                     cells.append(f"{mark} {answer['value']:.4g}")
             lines.append(
                 f"| {q['vin_v']} | {q['quantity']} | {q['target']} | {q['simulated']:.4g} | "

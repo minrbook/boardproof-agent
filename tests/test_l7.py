@@ -83,6 +83,16 @@ def test_simulation_overrules_model_consensus(spec):
     assert len(result.conditionals) == 2
 
 
+def test_sign_flip_is_reported_separately(spec):
+    # 数值相符、方向相反：不计入不符，单独列出，仍需人工看一眼
+    ask = _answering({"a:m": {"q1": 2.0, "q2": -0.003}})
+    result = l7.run(_l2_result(), spec, ["a:m"], ask)
+    assert result.details["questions"][1]["answers"]["a:m"]["verdict"] == "SIGN_FLIP"
+    assert result.details["models"][0]["sign_flipped"] == 1
+    assert any("方向相反" in item for item in result.conditionals)
+    assert "↔" in l7.render_markdown(result)
+
+
 def test_split_unanswered_and_concerns(spec):
     ask = _answering({"a:m": {"q1": 2.0}, "b:m": {"q1": 4.0}}, concerns=["缺少反接保护"])
     result = l7.run(_l2_result(), spec, ["a:m", "b:m"], ask)
