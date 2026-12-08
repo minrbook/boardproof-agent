@@ -1,0 +1,313 @@
+{
+  "netlist_sha256": "a327c89c902f2328f02939e08e1454ab4b4faeb9b1a475d109f18af5c3b006a5",
+  "spec_sha256": "887f6adc761ae65ed63b436e4cdd36c57b8f86e813abae3fda03d1685a0b2a4b",
+  "ngspice_version": "** ngspice-47 : Circuit level simulation program",
+  "l2_status": "PASS",
+  "l7_status": "WARN",
+  "conditionals": [
+    "[L7] openai:deepseek-v4.1-flash 调用或解析失败：回复中没有 JSON 对象",
+    "[L7] openai:kimi-k3.1-pro 提出 1 条仿真未裁决的疑点，需人工确认"
+  ],
+  "reasons": [],
+  "note": "openai:deepseek-v4.1-flash 失败；openai:kimi-k3.1-pro 15/15 相符",
+  "thresholds": {
+    "tolerance_pct": 10.0,
+    "abs_floor_v": 0.05,
+    "abs_floor_a": 0.0001
+  },
+  "prompt_sha256": "750b0cd15dd7dffedda6853802015a7444bc08420c2b8553a142f16ddc569017",
+  "models": [
+    {
+      "model": "openai:deepseek-v4.1-flash",
+      "reported_model": "deepseek-v4.1-flash",
+      "endpoint": "{WorkspaceId}.cn-beijing.maas.aliyuncs.com",
+      "reply": "",
+      "reply_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "status": "FAILED",
+      "error": "回复中没有 JSON 对象",
+      "call": {
+        "request_options": {
+          "enable_thinking": true,
+          "reasoning_effort": "high",
+          "max_tokens": 24576
+        },
+        "reported_model": "deepseek-v4.1-flash",
+        "finish_reason": "length",
+        "usage": {
+          "prompt_tokens": 807,
+          "total_tokens": 25383,
+          "completion_tokens": 24576,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "image_tokens": 0,
+            "text_tokens": 807
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 24576,
+            "text_tokens": 0
+          }
+        },
+        "elapsed_seconds": 176.985
+      }
+    },
+    {
+      "model": "openai:kimi-k3.1-pro",
+      "reported_model": "kimi-k3.1-pro",
+      "endpoint": "{WorkspaceId}.cn-beijing.maas.aliyuncs.com",
+      "reply": "{\"predictions\":[{\"id\":\"q1\",\"value\":1.9955263},{\"id\":\"q2\",\"value\":-4.023161e-11},{\"id\":\"q3\",\"value\":0.0027544737},{\"id\":\"q4\",\"value\":0.038},{\"id\":\"q5\",\"value\":0.0027544737},{\"id\":\"q6\",\"value\":1.999944},{\"id\":\"q7\",\"value\":-4.023161e-11},{\"id\":\"q8\",\"value\":0.003000056},{\"id\":\"q9\",\"value\":0.04},{\"id\":\"q10\",\"value\":0.003000056},{\"id\":\"q11\",\"value\":2.0040194},{\"id\":\"q12\",\"value\":-4.023161e-11},{\"id\":\"q13\",\"value\":0.0032459806},{\"id\":\"q14\",\"value\":0.042},{\"id\":\"q15\",\"value\":0.0032459806}],\"concerns\":[\"K1 在网表中仅体现为 125 Ω 电阻，直流仿真无法确认实际继电器线圈的电感、续流及触点行为；D1 正常供电时反偏，其续流或钳位用途需人工确认。\"]}",
+      "reply_sha256": "dedf42a0e0bcae83c2b2701e38679be3b2632fc4749a11bd84bc7fb855851646",
+      "status": "ANSWERED",
+      "matched": 15,
+      "sign_flipped": 0,
+      "mismatched": 0,
+      "unanswered": 0,
+      "concerns": [
+        "K1 在网表中仅体现为 125 Ω 电阻，直流仿真无法确认实际继电器线圈的电感、续流及触点行为；D1 正常供电时反偏，其续流或钳位用途需人工确认。"
+      ],
+      "call": {
+        "request_options": {
+          "enable_thinking": true,
+          "reasoning_effort": "medium",
+          "max_tokens": 24576
+        },
+        "reported_model": "kimi-k3.1-pro",
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 855,
+          "total_tokens": 5177,
+          "completion_tokens": 4322,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "text_tokens": 855
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 4048
+          }
+        },
+        "elapsed_seconds": 103.079
+      }
+    }
+  ],
+  "questions": [
+    {
+      "id": "q1",
+      "vin_v": 4.75,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 1.99561,
+      "answers": {
+        "openai:kimi-k3.1-pro": {
+          "value": 1.9955263,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q2",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": -4.49815e-11,
+      "answers": {
+        "openai:kimi-k3.1-pro": {
+          "value": -4.023161e-11,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q3",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "D2",
+      "simulated": 0.002755935,
+      "answers": {
+        "openai:kimi-k3.1-pro": {
+          "value": 0.0027544737,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q4",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "K1",
+      "simulated": 0.038,
+      "answers": {
+        "openai:kimi-k3.1-pro": {
+          "value": 0.038,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q5",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": 0.00275439,
+      "answers": {
+        "openai:kimi-k3.1-pro": {
+          "value": 0.0027544737,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q6",
+      "vin_v": 5.0,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 2.000016,
+      "answers": {
+        "openai:kimi-k3.1-pro": {
+          "value": 1.999944,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q7",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": -4.52316e-11,
+      "answers": {
+        "openai:kimi-k3.1-pro": {
+          "value": -4.023161e-11,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q8",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "D2",
+      "simulated": 0.003000987,
+      "answers": {
+        "openai:kimi-k3.1-pro": {
+          "value": 0.003000056,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q9",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "K1",
+      "simulated": 0.04,
+      "answers": {
+        "openai:kimi-k3.1-pro": {
+          "value": 0.04,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q10",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": 0.002999984,
+      "answers": {
+        "openai:kimi-k3.1-pro": {
+          "value": 0.003000056,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q11",
+      "vin_v": 5.25,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 2.004085,
+      "answers": {
+        "openai:kimi-k3.1-pro": {
+          "value": 2.0040194,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q12",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": -4.54816e-11,
+      "answers": {
+        "openai:kimi-k3.1-pro": {
+          "value": -4.023161e-11,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q13",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "D2",
+      "simulated": 0.003246567,
+      "answers": {
+        "openai:kimi-k3.1-pro": {
+          "value": 0.0032459806,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q14",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "K1",
+      "simulated": 0.042,
+      "answers": {
+        "openai:kimi-k3.1-pro": {
+          "value": 0.042,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q15",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": 0.0032459150000000003,
+      "answers": {
+        "openai:kimi-k3.1-pro": {
+          "value": 0.0032459806,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    }
+  ],
+  "runner": {
+    "name": "阿里云百炼 Chat Completions",
+    "region": "cn-beijing"
+  },
+  "archive": {
+    "date": "2026-12-08",
+    "checkout": "a5a53da",
+    "platform": "Windows",
+    "python": "3.12"
+  }
+}

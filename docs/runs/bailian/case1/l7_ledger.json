@@ -1,0 +1,376 @@
+{
+  "netlist_sha256": "3355433b3eeaf7ac47b73963f8e62cf6f9952453ae27b00f122468750ced2f0f",
+  "spec_sha256": "0234890f83ecaaaf05de735de2cc7447a0e00173abd0982fbbc575506cf03ac4",
+  "ngspice_version": "** ngspice-47 : Circuit level simulation program",
+  "l2_status": "PASS",
+  "l7_status": "WARN",
+  "conditionals": [
+    "[L7] openai:kimi-k3.1-pro 提出 1 条仿真未裁决的疑点，需人工确认"
+  ],
+  "reasons": [],
+  "note": "openai:deepseek-v4.1-flash 15/15 相符；openai:kimi-k3.1-pro 15/15 相符",
+  "thresholds": {
+    "tolerance_pct": 10.0,
+    "abs_floor_v": 0.05,
+    "abs_floor_a": 0.0001
+  },
+  "prompt_sha256": "a634d3c9dc53645ffcb23a84838f03c17200e497c6ae47304ffc6fd798501383",
+  "models": [
+    {
+      "model": "openai:deepseek-v4.1-flash",
+      "reported_model": "deepseek-v4.1-flash",
+      "endpoint": "{WorkspaceId}.cn-beijing.maas.aliyuncs.com",
+      "reply": "{\"predictions\":[{\"id\":\"q1\",\"value\":3.3},{\"id\":\"q2\",\"value\":2.0},{\"id\":\"q3\",\"value\":0.0013},{\"id\":\"q4\",\"value\":-0.0013},{\"id\":\"q5\",\"value\":0.0013},{\"id\":\"q6\",\"value\":3.3},{\"id\":\"q7\",\"value\":2.0},{\"id\":\"q8\",\"value\":0.0013},{\"id\":\"q9\",\"value\":-0.0013},{\"id\":\"q10\",\"value\":0.0013},{\"id\":\"q11\",\"value\":3.3},{\"id\":\"q12\",\"value\":2.0},{\"id\":\"q13\",\"value\":0.0013},{\"id\":\"q14\",\"value\":-0.0013},{\"id\":\"q15\",\"value\":0.0013}],\"concerns\":[]}",
+      "reply_sha256": "f62e74caa35f2830d48348cffa6360ae2ceb1300103d58a85dd75354b08072e1",
+      "status": "ANSWERED",
+      "matched": 15,
+      "sign_flipped": 0,
+      "mismatched": 0,
+      "unanswered": 0,
+      "concerns": [],
+      "call": {
+        "request_options": {
+          "enable_thinking": true,
+          "reasoning_effort": "high",
+          "max_tokens": 24576
+        },
+        "reported_model": "deepseek-v4.1-flash",
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 903,
+          "total_tokens": 22822,
+          "completion_tokens": 21919,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "image_tokens": 0,
+            "text_tokens": 903
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 21729,
+            "text_tokens": 189
+          }
+        },
+        "elapsed_seconds": 151.766
+      }
+    },
+    {
+      "model": "openai:kimi-k3.1-pro",
+      "reported_model": "kimi-k3.1-pro",
+      "endpoint": "{WorkspaceId}.cn-beijing.maas.aliyuncs.com",
+      "reply": "{\"predictions\":[{\"id\":\"q1\",\"value\":3.3},{\"id\":\"q2\",\"value\":2.0},{\"id\":\"q3\",\"value\":0.0013},{\"id\":\"q4\",\"value\":-0.0013},{\"id\":\"q5\",\"value\":0.0013},{\"id\":\"q6\",\"value\":3.3},{\"id\":\"q7\",\"value\":2.0},{\"id\":\"q8\",\"value\":0.0013},{\"id\":\"q9\",\"value\":-0.0013},{\"id\":\"q10\",\"value\":0.0013},{\"id\":\"q11\",\"value\":3.3},{\"id\":\"q12\",\"value\":2.0},{\"id\":\"q13\",\"value\":0.0013},{\"id\":\"q14\",\"value\":-0.0013},{\"id\":\"q15\",\"value\":0.0013}],\"concerns\":[\"IDEAL_LDO 模型不含静态电流、限流、热效应及稳定性特性，因此 U1 电流仅反映 LED 负载，实际器件表现需另行确认。\"]}",
+      "reply_sha256": "a2f3fcbd018eebb2752198386920d97b5ba493c90c7b5fa40c9dafa9d0fae39d",
+      "status": "ANSWERED",
+      "matched": 15,
+      "sign_flipped": 0,
+      "mismatched": 0,
+      "unanswered": 0,
+      "concerns": [
+        "IDEAL_LDO 模型不含静态电流、限流、热效应及稳定性特性，因此 U1 电流仅反映 LED 负载，实际器件表现需另行确认。"
+      ],
+      "call": {
+        "request_options": {
+          "enable_thinking": true,
+          "reasoning_effort": "medium",
+          "max_tokens": 24576
+        },
+        "reported_model": "kimi-k3.1-pro",
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 950,
+          "completion_tokens": 3734,
+          "total_tokens": 4684,
+          "completion_tokens_details": {
+            "reasoning_tokens": 3500
+          },
+          "prompt_tokens_details": {
+            "text_tokens": 950,
+            "cached_tokens": 0
+          }
+        },
+        "elapsed_seconds": 90.532
+      }
+    }
+  ],
+  "questions": [
+    {
+      "id": "q1",
+      "vin_v": 4.75,
+      "quantity": "voltage",
+      "target": "3V3",
+      "simulated": 3.3,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        },
+        "openai:kimi-k3.1-pro": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q2",
+      "vin_v": 4.75,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 2.000006,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 2.0,
+          "verdict": "MATCH"
+        },
+        "openai:kimi-k3.1-pro": {
+          "value": 2.0,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q3",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": 0.001300156,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        },
+        "openai:kimi-k3.1-pro": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q4",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": -0.0012999939999999998,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": -0.0013,
+          "verdict": "MATCH"
+        },
+        "openai:kimi-k3.1-pro": {
+          "value": -0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q5",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "U1",
+      "simulated": 0.001299994,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        },
+        "openai:kimi-k3.1-pro": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q6",
+      "vin_v": 5.0,
+      "quantity": "voltage",
+      "target": "3V3",
+      "simulated": 3.3,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        },
+        "openai:kimi-k3.1-pro": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q7",
+      "vin_v": 5.0,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 2.000006,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 2.0,
+          "verdict": "MATCH"
+        },
+        "openai:kimi-k3.1-pro": {
+          "value": 2.0,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q8",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": 0.001300164,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        },
+        "openai:kimi-k3.1-pro": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q9",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": -0.0012999939999999998,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": -0.0013,
+          "verdict": "MATCH"
+        },
+        "openai:kimi-k3.1-pro": {
+          "value": -0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q10",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "U1",
+      "simulated": 0.001299994,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        },
+        "openai:kimi-k3.1-pro": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q11",
+      "vin_v": 5.25,
+      "quantity": "voltage",
+      "target": "3V3",
+      "simulated": 3.3,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        },
+        "openai:kimi-k3.1-pro": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q12",
+      "vin_v": 5.25,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 2.000006,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 2.0,
+          "verdict": "MATCH"
+        },
+        "openai:kimi-k3.1-pro": {
+          "value": 2.0,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q13",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": 0.001300172,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        },
+        "openai:kimi-k3.1-pro": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q14",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": -0.0012999939999999998,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": -0.0013,
+          "verdict": "MATCH"
+        },
+        "openai:kimi-k3.1-pro": {
+          "value": -0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q15",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "U1",
+      "simulated": 0.001299994,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        },
+        "openai:kimi-k3.1-pro": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    }
+  ],
+  "runner": {
+    "name": "阿里云百炼 Chat Completions",
+    "region": "cn-beijing"
+  },
+  "archive": {
+    "date": "2026-12-08",
+    "checkout": "a5a53da",
+    "platform": "Windows",
+    "python": "3.12"
+  }
+}

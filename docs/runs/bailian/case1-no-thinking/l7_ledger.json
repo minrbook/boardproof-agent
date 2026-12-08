@@ -1,0 +1,374 @@
+{
+  "netlist_sha256": "3355433b3eeaf7ac47b73963f8e62cf6f9952453ae27b00f122468750ced2f0f",
+  "spec_sha256": "0234890f83ecaaaf05de735de2cc7447a0e00173abd0982fbbc575506cf03ac4",
+  "ngspice_version": "** ngspice-47 : Circuit level simulation program",
+  "l2_status": "PASS",
+  "l7_status": "WARN",
+  "conditionals": [
+    "[L7] openai:deepseek-v4.1-flash：11/15 项预测与仿真不符或未作答，见台账",
+    "[L7] openai:deepseek-v4.1-flash 提出 4 条仿真未裁决的疑点，需人工确认",
+    "[L7] openai:kimi-k3.1-pro：12/15 项预测与仿真不符或未作答，见台账",
+    "[L7] openai:kimi-k3.1-pro 提出 2 条仿真未裁决的疑点，需人工确认"
+  ],
+  "reasons": [],
+  "note": "openai:deepseek-v4.1-flash 4/15 相符；openai:kimi-k3.1-pro 3/15 相符",
+  "thresholds": {
+    "tolerance_pct": 10.0,
+    "abs_floor_v": 0.05,
+    "abs_floor_a": 0.0001
+  },
+  "prompt_sha256": "a634d3c9dc53645ffcb23a84838f03c17200e497c6ae47304ffc6fd798501383",
+  "models": [
+    {
+      "model": "openai:deepseek-v4.1-flash",
+      "reported_model": "deepseek-v4.1-flash",
+      "endpoint": "{WorkspaceId}.cn-beijing.maas.aliyuncs.com",
+      "reply": "{\"predictions\": [{\"id\": \"q1\", \"value\": 3.45}, {\"id\": \"q2\", \"value\": 1.815}, {\"id\": \"q3\", \"value\": 0.001815}, {\"id\": \"q4\", \"value\": 0.001815}, {\"id\": \"q5\", \"value\": -0.001815}, {\"id\": \"q6\", \"value\": 3.3}, {\"id\": \"q7\", \"value\": 1.68}, {\"id\": \"q8\", \"value\": 0.00168}, {\"id\": \"q9\", \"value\": 0.00168}, {\"id\": \"q10\", \"value\": -0.00168}, {\"id\": \"q11\", \"value\": 3.3}, {\"id\": \"q12\", \"value\": 1.68}, {\"id\": \"q13\", \"value\": 0.00168}, {\"id\": \"q14\", \"value\": 0.00168}, {\"id\": \"q15\", \"value\": -0.00168}], \"concerns\": [\"理想 LDO 子电路用 V(in,ref)-vdrop 与 vset 取 min 来设定输出，4.75V 输入时输出约为 3.45V，高于 3.3V 标称值；这依赖理想行为模型，实际 LDO 在压差不足时可能无法稳压。\", \"LED 支路电流由 3.3V/3.45V 经 1k 与二极管压降决定；二极管模型 N=2、IS 极小，正向压降对电流对数值敏感，预测的 LED_A 电压与电流有不确定性。\", \"U1 的电流方向按子电路第一个节点(in=n_5v)到第二个节点(out=n_3v3)报告，仿真中 B 源电流与 Vsense 电流的符号约定需与问题定义核对。\", \"网表中 LDO 的 ref 接 0，输出设定相对地为 vset，这使 3V3 在输入足够时被钳在 3.3V，但 4.75V 输入下压差为 1.3V 时输出为 3.45V，存在模式切换，需确认 ngspice 对 min() 的收敛与分段行为。\"]}",
+      "reply_sha256": "9705a8e1104a1304dc122f2e454e3c83034a528df6cb1f852adf2826c820d3cb",
+      "status": "ANSWERED",
+      "matched": 4,
+      "sign_flipped": 0,
+      "mismatched": 11,
+      "unanswered": 0,
+      "concerns": [
+        "理想 LDO 子电路用 V(in,ref)-vdrop 与 vset 取 min 来设定输出，4.75V 输入时输出约为 3.45V，高于 3.3V 标称值；这依赖理想行为模型，实际 LDO 在压差不足时可能无法稳压。",
+        "LED 支路电流由 3.3V/3.45V 经 1k 与二极管压降决定；二极管模型 N=2、IS 极小，正向压降对电流对数值敏感，预测的 LED_A 电压与电流有不确定性。",
+        "U1 的电流方向按子电路第一个节点(in=n_5v)到第二个节点(out=n_3v3)报告，仿真中 B 源电流与 Vsense 电流的符号约定需与问题定义核对。",
+        "网表中 LDO 的 ref 接 0，输出设定相对地为 vset，这使 3V3 在输入足够时被钳在 3.3V，但 4.75V 输入下压差为 1.3V 时输出为 3.45V，存在模式切换，需确认 ngspice 对 min() 的收敛与分段行为。"
+      ]
+    },
+    {
+      "model": "openai:kimi-k3.1-pro",
+      "reported_model": "kimi-k3.1-pro",
+      "endpoint": "{WorkspaceId}.cn-beijing.maas.aliyuncs.com",
+      "reply": "{\"predictions\":[{\"id\":\"q1\",\"value\":3.3},{\"id\":\"q2\",\"value\":0.693147},{\"id\":\"q3\",\"value\":0.00260685},{\"id\":\"q4\",\"value\":0.00260685},{\"id\":\"q5\",\"value\":0.00260685},{\"id\":\"q6\",\"value\":3.3},{\"id\":\"q7\",\"value\":0.693147},{\"id\":\"q8\",\"value\":0.00260685},{\"id\":\"q9\",\"value\":0.00260685},{\"id\":\"q10\",\"value\":0.00260685},{\"id\":\"q11\",\"value\":3.3},{\"id\":\"q12\",\"value\":0.693147},{\"id\":\"q13\",\"value\":0.00260685},{\"id\":\"q14\",\"value\":0.00260685},{\"id\":\"q15\",\"value\":0.00260685}],\"concerns\":[\"IDEAL_LDO 的 Bin 以 I(Vsense) 为受控电流源表达式，输入电流符号及功率守恒关系需人工确认；本预测按输出负载电流幅值给出 U1 电流。\",\"LED 模型 IS=2.104157e-20、N=2 对应约 0.693147 V 正向压降，预测基于该模型而非实际器件。\"]}",
+      "reply_sha256": "c7eda4cd40fe98a3a0c9883c355daf7929ca4faa63fdc50c08d03104a623c4d4",
+      "status": "ANSWERED",
+      "matched": 3,
+      "sign_flipped": 0,
+      "mismatched": 12,
+      "unanswered": 0,
+      "concerns": [
+        "IDEAL_LDO 的 Bin 以 I(Vsense) 为受控电流源表达式，输入电流符号及功率守恒关系需人工确认；本预测按输出负载电流幅值给出 U1 电流。",
+        "LED 模型 IS=2.104157e-20、N=2 对应约 0.693147 V 正向压降，预测基于该模型而非实际器件。"
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "q1",
+      "vin_v": 4.75,
+      "quantity": "voltage",
+      "target": "3V3",
+      "simulated": 3.3,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 3.45,
+          "verdict": "MATCH"
+        },
+        "openai:kimi-k3.1-pro": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q2",
+      "vin_v": 4.75,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 2.000006,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 1.815,
+          "verdict": "MATCH"
+        },
+        "openai:kimi-k3.1-pro": {
+          "value": 0.693147,
+          "verdict": "MISMATCH"
+        }
+      },
+      "consensus": "SPLIT"
+    },
+    {
+      "id": "q3",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": 0.001300156,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 0.001815,
+          "verdict": "MISMATCH"
+        },
+        "openai:kimi-k3.1-pro": {
+          "value": 0.00260685,
+          "verdict": "MISMATCH"
+        }
+      },
+      "consensus": "ALL_WRONG"
+    },
+    {
+      "id": "q4",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": -0.0012999939999999998,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 0.001815,
+          "verdict": "MISMATCH"
+        },
+        "openai:kimi-k3.1-pro": {
+          "value": 0.00260685,
+          "verdict": "MISMATCH"
+        }
+      },
+      "consensus": "ALL_WRONG"
+    },
+    {
+      "id": "q5",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "U1",
+      "simulated": 0.001299994,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": -0.001815,
+          "verdict": "MISMATCH"
+        },
+        "openai:kimi-k3.1-pro": {
+          "value": 0.00260685,
+          "verdict": "MISMATCH"
+        }
+      },
+      "consensus": "ALL_WRONG"
+    },
+    {
+      "id": "q6",
+      "vin_v": 5.0,
+      "quantity": "voltage",
+      "target": "3V3",
+      "simulated": 3.3,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        },
+        "openai:kimi-k3.1-pro": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q7",
+      "vin_v": 5.0,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 2.000006,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 1.68,
+          "verdict": "MISMATCH"
+        },
+        "openai:kimi-k3.1-pro": {
+          "value": 0.693147,
+          "verdict": "MISMATCH"
+        }
+      },
+      "consensus": "ALL_WRONG"
+    },
+    {
+      "id": "q8",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": 0.001300164,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 0.00168,
+          "verdict": "MISMATCH"
+        },
+        "openai:kimi-k3.1-pro": {
+          "value": 0.00260685,
+          "verdict": "MISMATCH"
+        }
+      },
+      "consensus": "ALL_WRONG"
+    },
+    {
+      "id": "q9",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": -0.0012999939999999998,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 0.00168,
+          "verdict": "MISMATCH"
+        },
+        "openai:kimi-k3.1-pro": {
+          "value": 0.00260685,
+          "verdict": "MISMATCH"
+        }
+      },
+      "consensus": "ALL_WRONG"
+    },
+    {
+      "id": "q10",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "U1",
+      "simulated": 0.001299994,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": -0.00168,
+          "verdict": "MISMATCH"
+        },
+        "openai:kimi-k3.1-pro": {
+          "value": 0.00260685,
+          "verdict": "MISMATCH"
+        }
+      },
+      "consensus": "ALL_WRONG"
+    },
+    {
+      "id": "q11",
+      "vin_v": 5.25,
+      "quantity": "voltage",
+      "target": "3V3",
+      "simulated": 3.3,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        },
+        "openai:kimi-k3.1-pro": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q12",
+      "vin_v": 5.25,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 2.000006,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 1.68,
+          "verdict": "MISMATCH"
+        },
+        "openai:kimi-k3.1-pro": {
+          "value": 0.693147,
+          "verdict": "MISMATCH"
+        }
+      },
+      "consensus": "ALL_WRONG"
+    },
+    {
+      "id": "q13",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": 0.001300172,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 0.00168,
+          "verdict": "MISMATCH"
+        },
+        "openai:kimi-k3.1-pro": {
+          "value": 0.00260685,
+          "verdict": "MISMATCH"
+        }
+      },
+      "consensus": "ALL_WRONG"
+    },
+    {
+      "id": "q14",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": -0.0012999939999999998,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 0.00168,
+          "verdict": "MISMATCH"
+        },
+        "openai:kimi-k3.1-pro": {
+          "value": 0.00260685,
+          "verdict": "MISMATCH"
+        }
+      },
+      "consensus": "ALL_WRONG"
+    },
+    {
+      "id": "q15",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "U1",
+      "simulated": 0.001299994,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": -0.00168,
+          "verdict": "MISMATCH"
+        },
+        "openai:kimi-k3.1-pro": {
+          "value": 0.00260685,
+          "verdict": "MISMATCH"
+        }
+      },
+      "consensus": "ALL_WRONG"
+    }
+  ],
+  "request_options": {
+    "enable_thinking": false,
+    "max_tokens": 8192
+  },
+  "api_responses": [
+    {
+      "model": "deepseek-v4.1-flash",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 877,
+        "total_tokens": 1395,
+        "completion_tokens": 518,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "image_tokens": 0,
+          "text_tokens": 877
+        },
+        "completion_tokens_details": {
+          "text_tokens": 518
+        }
+      }
+    },
+    {
+      "model": "kimi-k3.1-pro",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 882,
+        "total_tokens": 1167,
+        "completion_tokens": 285,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "text_tokens": 882
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    }
+  ],
+  "archive": {
+    "date": "2026-12-08",
+    "checkout": "a5a53da",
+    "platform": "Windows",
+    "python": "3.12"
+  }
+}
