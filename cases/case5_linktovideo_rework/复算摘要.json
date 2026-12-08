@@ -1,0 +1,140 @@
+{
+  "upstream_ipc_sha256": "475008cd8fa69207d9a1d2fea53bb787fa90f118d96f4bd0b65b6f97ffb7e3ae",
+  "revisions": {
+    "as_fabbed_v1": {
+      "commit": "1c1a4264ed8fc74af54c3953adcc5ca975e6ca33",
+      "pcb_sha256": "b17f92a6a31a62fa621f4e0776a244f3ff7362ee5463c411cb08ba1991305e1a",
+      "pad_nets": {
+        "J4.3": "/5V",
+        "R1.1": "/5V",
+        "R1.2": "Net-(C1-Pad1)",
+        "Q1.1": "/5V",
+        "C2.1": "/5V",
+        "C1.1": "Net-(C1-Pad1)"
+      },
+      "r1_value": "300",
+      "probes": {
+        "emitter": {
+          "status": "FAIL",
+          "spec_sha256": "6b24faedd5fb40b4d07f173e53bc6e5724b19809053d668cb0f71875c277be26",
+          "ngspice_version": "** ngspice-47 : Circuit level simulation program",
+          "id": "emitter",
+          "net": "PROBE",
+          "nominal_v": 0.77,
+          "tolerance_pct": 4.0,
+          "low_v": 0.7392,
+          "high_v": 0.8008000000000001,
+          "op_v": 0.999001,
+          "tran_min_v": 0.999001,
+          "tran_max_v": 0.999001,
+          "pass": false
+        },
+        "bulk_cap": {
+          "status": "FAIL",
+          "spec_sha256": "1303f54f8276ca81b7a0765b94cf3a8607279c8c40d98be6bbc50039b59398ce",
+          "ngspice_version": "** ngspice-47 : Circuit level simulation program",
+          "id": "bulk_cap",
+          "net": "PROBE",
+          "nominal_v": 1.0,
+          "tolerance_pct": 2.0,
+          "low_v": 0.98,
+          "high_v": 1.02,
+          "op_v": 0.7686395,
+          "tran_min_v": 0.76864,
+          "tran_max_v": 0.76864,
+          "pass": false
+        }
+      }
+    },
+    "fix_parent": {
+      "commit": "73425bb92955097f6c44035bc6aff1dc8ee308b2",
+      "pcb_sha256": "2782ac3e36b2fda477a46eb32633f9c38007251c977f5d4297890bef2096e55d",
+      "pad_nets": {
+        "J4.3": "/5V",
+        "R1.1": "/5V",
+        "R1.2": "/5V",
+        "Q1.1": "/5V",
+        "C2.1": "/5V",
+        "C1.1": "/5V"
+      },
+      "r1_value": "300",
+      "probes": {
+        "emitter": {
+          "status": "FAIL",
+          "spec_sha256": "6b24faedd5fb40b4d07f173e53bc6e5724b19809053d668cb0f71875c277be26",
+          "ngspice_version": "** ngspice-47 : Circuit level simulation program",
+          "id": "emitter",
+          "net": "PROBE",
+          "nominal_v": 0.77,
+          "tolerance_pct": 4.0,
+          "low_v": 0.7392,
+          "high_v": 0.8008000000000001,
+          "op_v": 0.999001,
+          "tran_min_v": 0.999001,
+          "tran_max_v": 0.999001,
+          "pass": false
+        },
+        "bulk_cap": {
+          "status": "PASS",
+          "spec_sha256": "1303f54f8276ca81b7a0765b94cf3a8607279c8c40d98be6bbc50039b59398ce",
+          "ngspice_version": "** ngspice-47 : Circuit level simulation program",
+          "id": "bulk_cap",
+          "net": "PROBE",
+          "nominal_v": 1.0,
+          "tolerance_pct": 2.0,
+          "low_v": 0.98,
+          "high_v": 1.02,
+          "op_v": 0.999001,
+          "tran_min_v": 0.999001,
+          "tran_max_v": 0.999001,
+          "pass": true
+        }
+      }
+    },
+    "fixed_source": {
+      "commit": "185a5bbf74819cdd13ca8c086fb1af1fb74eacd9",
+      "pcb_sha256": "ce9bd66c47ddd398f686f6eee967d4e5d709b10ad06c58202b8e11cc3d92c1d4",
+      "pad_nets": {
+        "J4.3": "/5V",
+        "R1.1": "Net-(Q1-E)",
+        "R1.2": "/5V",
+        "Q1.1": "Net-(Q1-E)",
+        "C2.1": "Net-(Q1-E)",
+        "C1.1": "/5V"
+      },
+      "r1_value": "300",
+      "probes": {
+        "emitter": {
+          "status": "PASS",
+          "spec_sha256": "6b24faedd5fb40b4d07f173e53bc6e5724b19809053d668cb0f71875c277be26",
+          "ngspice_version": "** ngspice-47 : Circuit level simulation program",
+          "id": "emitter",
+          "net": "PROBE",
+          "nominal_v": 0.77,
+          "tolerance_pct": 4.0,
+          "low_v": 0.7392,
+          "high_v": 0.8008000000000001,
+          "op_v": 0.7686395,
+          "tran_min_v": 0.76864,
+          "tran_max_v": 0.76864,
+          "pass": true
+        },
+        "bulk_cap": {
+          "status": "PASS",
+          "spec_sha256": "1303f54f8276ca81b7a0765b94cf3a8607279c8c40d98be6bbc50039b59398ce",
+          "ngspice_version": "** ngspice-47 : Circuit level simulation program",
+          "id": "bulk_cap",
+          "net": "PROBE",
+          "nominal_v": 1.0,
+          "tolerance_pct": 2.0,
+          "low_v": 0.98,
+          "high_v": 1.02,
+          "op_v": 0.999001,
+          "tran_min_v": 0.999001,
+          "tran_max_v": 0.999001,
+          "pass": true
+        }
+      }
+    }
+  }
+}

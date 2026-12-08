@@ -10,7 +10,7 @@ BoardProof 读取嘉立创EDA专业版工程，按项目的验收规格做打样
 
 ## 解决什么问题
 
-案例 2 在 5.0 V 输入时，标称 3.3 V 的电源轨仿真结果为 3.70 V。BoardProof 为准备打样的硬件开发者补查这类 ERC/DRC 无法判断的问题，同时检查器件降额和隔离间距。
+BoardProof 为准备打样的硬件开发者补查 ERC/DRC 覆盖之外的电气问题。第三方 Link to Video 首版实板出现无视频输出的故障，项目在其公开修复前后版本上复算了故障连接。自有嘉立创 EDA 案例则展示规则检查通过时如何发现 LED 过流，以及 Agent 如何完成单器件换料和整板复验。[外部故障复算](cases/case5_linktovideo_rework/README.md) · [完整 Agent 案例](cases/case4_drc_clean_overcurrent/README.md)
 
 ## 当前状态
 
@@ -25,16 +25,16 @@ BoardProof 读取嘉立创EDA专业版工程，按项目的验收规格做打样
 | 显式跳过模型评审 `--skip-llm` | 已实现（与 `--models` 互斥） |
 | 模型预测台账（L7，`--models` / `review`） | 已实现，逐项比较模型预测和仿真结果 |
 | Agent Skill（`skills/boardproof/`） | 已提供，并在真实 CLI Agent 会话中验证（[记录](docs/Agent-Skill-实测.md)） |
-| 演示视频 | 尚未发布 |
+| 演示视频 | 已完成录制与本地核验，见[录屏脚本](docs/参赛录屏脚本.md) |
 
-逐项对照见 [目标验收表](docs/目标验收表.md)。
+逐项对照见 [目标验收表](docs/目标验收表.md) 与 [参赛交付核对](docs/参赛交付核对.md)。
 
 ## 快速开始
 
 需要 Python 3.11+、[ngspice](https://ngspice.sourceforge.io/)，实际验证工程还需要嘉立创EDA专业版 CLI `lceda-pro`（安装方法见[复现环境](docs/reference.md#复现环境lceda-prolinux-x64)）。
 
 ```bash
-git clone --branch contest-2026 https://github.com/minrbook/boardproof-agent.git
+git clone https://github.com/minrbook/boardproof-agent.git
 cd boardproof-agent
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
@@ -75,7 +75,7 @@ boardproof review --netlist examples/netlists/case3_relay_isolation.enet \
   --models bl:qwen4-max,claude:claude-sonnet-5-5 --out runs/case3
 ```
 
-`review` 输出仿真结果和模型预测台账。打样前的放行结论由 `verify` 给出。参赛提交和演示视频均使用 `contest-2026` 标签指向的提交。实测命令、模型版本和结果见 [模型验证记录](docs/模型验证记录.md)。
+`review` 输出仿真结果和模型预测台账。打样前的放行结论由 `verify` 给出。实测命令、模型版本和结果见 [模型验证记录](docs/模型验证记录.md)，演示流程见 [参赛录屏脚本](docs/参赛录屏脚本.md)。
 
 ## 放行结论
 
@@ -96,7 +96,17 @@ boardproof review --netlist examples/netlists/case3_relay_isolation.enet \
 
 ## 测试案例
 
-仓库不含工程文件本身（原因见各案例目录 README），先用对应脚本重建：
+建议按下面的顺序评审和演示。
+
+| 顺序 | 案例 | 可核验的工程结果 |
+| --- | --- | --- |
+| 1 | [案例 5 · 第三方 Link to Video 实板故障](cases/case5_linktovideo_rework/README.md) | 核对制造批次 IPC 网表和三个 PCB 历史版本。相同的 L2 探针把 Q1 短接从 `FAIL` 复算为修复后的 `PASS`，并识别只有制造批次额外存在的 C1 连接问题。 |
+| 2 | [案例 4 · ERC/DRC 通过的过流板](cases/case4_drc_clean_overcurrent/README.md) | 真实 Agent 诊断、批准换料、整工程复验，D1 从约 34.07 mA 降至 1.30 mA，两份证据包均可校验。 |
+| 3 | [案例 3 · 继电器隔离与工况变化](cases/case3_relay_isolation/README.md) | 隔离门限变化导致裁决变化，另有走线载流预警和人工 ECO。 |
+| 4 | [案例 2 · 多项缺陷与失败闭合](cases/case2_pwr_led_defect/README.md) | 展示电压越限、耐压、PCB DRC、BOM 和工程加载异常。 |
+| 5 | [案例 1 · 电源健康基线](cases/case1_pwr_led/README.md) | 验证正常工作点与缺少结温数据时的灰区处理。 |
+
+案例 1–3 的嘉立创 EDA 工程用对应脚本重建。
 
 ```bash
 bash cases/<案例目录>/rebuild.sh <输出目录>
@@ -104,13 +114,13 @@ bash cases/<案例目录>/rebuild.sh <输出目录>
 
 | 案例 | 命令（在仓库根目录，先用各目录 `rebuild.sh <输出目录>` 重建工程） | 预期结论 | 2026-12-06 实测 |
 | --- | --- | --- | --- |
-| 案例 1 健康基线 | `boardproof verify <输出目录>/case1_pwr_led --spec cases/case1_pwr_led/acceptance_spec.yaml` | `CONDITIONAL`（仅 D1 结温未检） | `CONDITIONAL` |
-| 案例 2 主缺陷版 | `boardproof verify <输出目录>/case2_pwr_led_defect --spec cases/case2_pwr_led_defect/acceptance_spec.yaml` | `BLOCKED` | `BLOCKED` |
-| 案例 2 L1 失败闭合版 | `boardproof verify <输出目录>/case2_l1_error --spec cases/case2_pwr_led_defect/acceptance_spec.yaml` | `BLOCKED`（L1–L6 层错误） | `BLOCKED` |
-| case2_buggy_eco | 案例 2 主缺陷版加 `--fix-plan` | `BLOCKED`，`human_eco` 非空 | `BLOCKED`，计划 1 项、`human_eco` 4 项 |
 | 案例 3A | `boardproof verify <输出目录>/case3_relay_isolation --spec cases/case3_relay_isolation/acceptance_spec.yaml` | `CONDITIONAL` | `CONDITIONAL` |
 | 案例 3B | 3A 加 `--fix-plan` | `HOLD_FOR_HUMAN_ECO` | `HOLD_FOR_HUMAN_ECO` |
 | 异常 C | `boardproof verify <输出目录>/case3_relay_isolation --spec cases/case3_relay_isolation/acceptance_spec_strict.yaml --fix-plan` | `BLOCKED`，`human_eco` 非空 | `BLOCKED`，`human_eco` 3 项 |
+| 案例 2 主缺陷版 | `boardproof verify <输出目录>/case2_pwr_led_defect --spec cases/case2_pwr_led_defect/acceptance_spec.yaml` | `BLOCKED` | `BLOCKED` |
+| 案例 2 L1 失败闭合版 | `boardproof verify <输出目录>/case2_l1_error --spec cases/case2_pwr_led_defect/acceptance_spec.yaml` | `BLOCKED`（L1–L6 层错误） | `BLOCKED` |
+| case2_buggy_eco | 案例 2 主缺陷版加 `--fix-plan` | `BLOCKED`，`human_eco` 非空 | `BLOCKED`，计划 1 项、`human_eco` 4 项 |
+| 案例 1 健康基线 | `boardproof verify <输出目录>/case1_pwr_led --spec cases/case1_pwr_led/acceptance_spec.yaml` | `CONDITIONAL`（仅 D1 结温未检） | `CONDITIONAL` |
 
 `verify` 的网表、BOM、ERC/DRC 与 PCB 几何全部在运行时从工程经 `lceda-pro` 采集（网表为 `.enet`，存入证据包 `artifacts/netlist.enet`），代码与 spec 中没有预设连接；网表缺失或无法解析时 L2、L3 判层错误。
 

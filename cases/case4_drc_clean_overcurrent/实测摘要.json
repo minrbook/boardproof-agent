@@ -1,0 +1,175 @@
+{
+  "software_commit": "048c0455b89faef140ba441d7d18abec1378b1c8",
+  "agent_host": "Codex CLI 0.174.0-alpha.17",
+  "agent_model": "gpt-6.2-sol",
+  "i_d1_accepted_ma": [
+    1.04,
+    1.56
+  ],
+  "before": {
+    "captured_at": "2026-12-09T01:06:14+08:00",
+    "verdict": "BLOCKED",
+    "layer_status": {
+      "L1": "PASS",
+      "L2": "FAIL",
+      "L3": "FAIL",
+      "L4": "PASS",
+      "L5": "PASS",
+      "L6": "PASS",
+      "L7": "NOT_RUN",
+      "L8": "PASS"
+    },
+    "official_rules": {
+      "schematic_pages": 1,
+      "schematic_violations": 0,
+      "schematic_warnings": 0,
+      "pcb_count": 1,
+      "pcb_failed": 0
+    },
+    "ngspice_version": "** ngspice-47 : Circuit level simulation program",
+    "project_sha256_before_and_after_verify": "71c9eb3f54ff883dbdafa2af277a9d0bdfcc65081de84912f4846c8eba27b86a",
+    "project_unchanged_during_verify": true,
+    "spec_sha256": "13fa88c7208d62356ea2b70c41bb1b17aa6bfe13e73bf0a4680aab67cc2c50e1",
+    "desktop_profile_sha256": "c56296a5c5b44aaa3d82af5acfe35609c1b2df4b861dd6750e7f5868d552ff87",
+    "manifest_sha256": "ad458babfb2862acf5ec20c1395def388460c7984da5afac995af118a4c6a6e0",
+    "d1_stress": {
+      "forward_current": {
+        "stress": 0.03406856,
+        "units": "A",
+        "rated": 0.02
+      },
+      "power": {
+        "stress": 0.073893003212,
+        "units": "W",
+        "rated": 0.04
+      }
+    },
+    "points": [
+      {
+        "vin_v": 4.75,
+        "v_3v3": 3.3,
+        "i_d1_ma": 34.06856,
+        "i_d1_pass": false
+      },
+      {
+        "vin_v": 5.0,
+        "v_3v3": 3.3,
+        "i_d1_ma": 34.06783,
+        "i_d1_pass": false
+      },
+      {
+        "vin_v": 5.25,
+        "v_3v3": 3.3,
+        "i_d1_ma": 34.06833,
+        "i_d1_pass": false
+      }
+    ],
+    "conditionals": [
+      "[L3] D1 结温未检：器件手册未给出 Tjmax/热阻（缺 tj_max_c、theta_ja_c_per_w），不编造数值，也不视为通过"
+    ],
+    "lceda_cli_version": "4.1.124"
+  },
+  "after": {
+    "captured_at": "2026-12-09T01:12:30+08:00",
+    "verdict": "CONDITIONAL",
+    "layer_status": {
+      "L1": "PASS",
+      "L2": "PASS",
+      "L3": "WARN",
+      "L4": "PASS",
+      "L5": "PASS",
+      "L6": "PASS",
+      "L7": "NOT_RUN",
+      "L8": "PASS"
+    },
+    "official_rules": {
+      "schematic_pages": 1,
+      "schematic_violations": 0,
+      "schematic_warnings": 0,
+      "pcb_count": 1,
+      "pcb_failed": 0
+    },
+    "ngspice_version": "** ngspice-47 : Circuit level simulation program",
+    "project_sha256_before_and_after_verify": "44bd2f0f3f7f927130ed10fc0ff5fbb6b5cd2637c2b27d184ad2cc43ecbb398c",
+    "project_unchanged_during_verify": true,
+    "spec_sha256": "13fa88c7208d62356ea2b70c41bb1b17aa6bfe13e73bf0a4680aab67cc2c50e1",
+    "desktop_profile_sha256": "c56296a5c5b44aaa3d82af5acfe35609c1b2df4b861dd6750e7f5868d552ff87",
+    "manifest_sha256": "e7fb98625e29b74a5f1032c0b6247c8e97fa628a06edd700a152b55890119275",
+    "d1_stress": {
+      "forward_current": {
+        "stress": 0.001300172,
+        "units": "A",
+        "rated": 0.02
+      },
+      "power": {
+        "stress": 0.002600351801032,
+        "units": "W",
+        "rated": 0.04
+      }
+    },
+    "points": [
+      {
+        "vin_v": 4.75,
+        "v_3v3": 3.3,
+        "i_d1_ma": 1.300156,
+        "i_d1_pass": true
+      },
+      {
+        "vin_v": 5.0,
+        "v_3v3": 3.3,
+        "i_d1_ma": 1.300164,
+        "i_d1_pass": true
+      },
+      {
+        "vin_v": 5.25,
+        "v_3v3": 3.3,
+        "i_d1_ma": 1.300172,
+        "i_d1_pass": true
+      }
+    ],
+    "conditionals": [
+      "[L3] D1 结温未检：器件手册未给出 Tjmax/热阻（缺 tj_max_c、theta_ja_c_per_w），不编造数值，也不视为通过"
+    ],
+    "lceda_cli_version": "4.1.124"
+  },
+  "eco": {
+    "old": {
+      "designator": "R1",
+      "part": "C23004",
+      "model": "0603WAF332JT5E",
+      "footprint": "3e0d55d467557497",
+      "pins": [
+        [
+          "1",
+          "LED_A"
+        ],
+        [
+          "2",
+          "3V3"
+        ]
+      ]
+    },
+    "replacement": {
+      "designator": "R1",
+      "part": "C21190",
+      "model": "0603WAF1001T5E",
+      "footprint": "3e0d55d467557497",
+      "pins": [
+        [
+          "1",
+          "LED_A"
+        ],
+        [
+          "2",
+          "3V3"
+        ]
+      ]
+    },
+    "pinConnectivityUnchanged": true,
+    "footprintUnchanged": true,
+    "placementsUnchanged": true,
+    "tracksUnchanged": true,
+    "placementCount": 6,
+    "trackCount": 25
+  }
+}

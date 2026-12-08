@@ -40,7 +40,10 @@ def review_saved(case: str, ledger_path: Path | None, reply_path: Path | None, m
             saved = json.loads(ledger_path.read_text(encoding="utf-8"))
             hashes = {"netlist_sha256": netlist, "spec_sha256": spec, "prompt_sha256": prompt}
             for field, value in hashes.items():
-                if hashlib.sha256(value.encode("utf-8")).hexdigest() != saved[field]:
+                # Live verify hashes the YAML file bytes. The archived fixtures also
+                # include the canonical LF representation used by this replay tool.
+                variants = (value, value.replace("\n", "\r\n")) if field == "spec_sha256" else (value,)
+                if saved[field] not in {hashlib.sha256(item.encode("utf-8")).hexdigest() for item in variants}:
                     raise ValueError(f"{ledger_path} 的 {field} 与本次计算不一致")
             records = {row["model"]: row for row in saved["models"]}
             for label, record in records.items():
