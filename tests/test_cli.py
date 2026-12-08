@@ -124,7 +124,7 @@ def test_readme_entrypoints_consistent() -> None:
         Path("cases/case1_pwr_led/README.md"),
         Path("cases/case2_pwr_led_defect/README.md"),
     )
-    allowed_subcommands = {"doctor", "verify", "verify-pack", "--help", "-h"}
+    allowed_subcommands = {"doctor", "verify", "review", "verify-pack", "--help", "-h"}
     root_subcommands: set[str] = set()
 
     for rel_path in readme_rel_paths:
