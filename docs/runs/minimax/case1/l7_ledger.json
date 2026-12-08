@@ -1,0 +1,282 @@
+{
+  "netlist_sha256": "3355433b3eeaf7ac47b73963f8e62cf6f9952453ae27b00f122468750ced2f0f",
+  "spec_sha256": "0234890f83ecaaaf05de735de2cc7447a0e00173abd0982fbbc575506cf03ac4",
+  "ngspice_version": "** ngspice-47 : Circuit level simulation program",
+  "l2_status": "PASS",
+  "l7_status": "WARN",
+  "conditionals": [
+    "[L7] openai:MiniMax/MiniMax-M4 提出 2 条仿真未裁决的疑点，需人工确认"
+  ],
+  "reasons": [],
+  "note": "openai:MiniMax/MiniMax-M4 15/15 相符",
+  "thresholds": {
+    "tolerance_pct": 10.0,
+    "abs_floor_v": 0.05,
+    "abs_floor_a": 0.0001
+  },
+  "prompt_sha256": "a634d3c9dc53645ffcb23a84838f03c17200e497c6ae47304ffc6fd798501383",
+  "models": [
+    {
+      "model": "openai:MiniMax/MiniMax-M4",
+      "reported_model": "MiniMax/MiniMax-M4",
+      "endpoint": "{WorkspaceId}.cn-beijing.maas.aliyuncs.com",
+      "reply": "{\"predictions\":[{\"id\":\"q1\",\"value\":3.3},{\"id\":\"q2\",\"value\":2.0},{\"id\":\"q3\",\"value\":0.0013},{\"id\":\"q4\",\"value\":-0.0013},{\"id\":\"q5\",\"value\":0.0013},{\"id\":\"q6\",\"value\":3.3},{\"id\":\"q7\",\"value\":2.0},{\"id\":\"q8\",\"value\":0.0013},{\"id\":\"q9\",\"value\":-0.0013},{\"id\":\"q10\",\"value\":0.0013},{\"id\":\"q11\",\"value\":3.3},{\"id\":\"q12\",\"value\":2.0},{\"id\":\"q13\",\"value\":0.0013},{\"id\":\"q14\",\"value\":-0.0013},{\"id\":\"q15\",\"value\":0.0013}],\"concerns\":[\"U1 是多引脚子电路，没有唯一的 SPICE 两端支路电流；这里按输入端流入、输出端流出的等效电流预测，其值等于内部 Vsense 检测并由 Bin 镜像的负载电流。\",\"IDEAL_LDO 为理想行为模型，未建模静态电流、限流、负载调整及实际瞬态响应；U1 电流因此仅为负载电流的镜像。\"]}",
+      "reply_sha256": "67639b7766e4c844f4ce8ef7296216a8d34533c2a35262e2ed010b016318ec1a",
+      "status": "ANSWERED",
+      "matched": 15,
+      "sign_flipped": 0,
+      "mismatched": 0,
+      "unanswered": 0,
+      "concerns": [
+        "U1 是多引脚子电路，没有唯一的 SPICE 两端支路电流；这里按输入端流入、输出端流出的等效电流预测，其值等于内部 Vsense 检测并由 Bin 镜像的负载电流。",
+        "IDEAL_LDO 为理想行为模型，未建模静态电流、限流、负载调整及实际瞬态响应；U1 电流因此仅为负载电流的镜像。"
+      ],
+      "call": {
+        "request_options": {
+          "reasoning_effort": "medium",
+          "max_completion_tokens": 24576,
+          "response_format": {
+            "type": "json_object"
+          }
+        },
+        "reported_model": "MiniMax/MiniMax-M4",
+        "finish_reason": "stop",
+        "usage": {
+          "total_tokens": 6524,
+          "prompt_tokens": 1047,
+          "completion_tokens": 5477,
+          "completion_tokens_details": {
+            "reasoning_tokens": 5192
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 172
+          }
+        },
+        "elapsed_seconds": 66.219
+      }
+    }
+  ],
+  "questions": [
+    {
+      "id": "q1",
+      "vin_v": 4.75,
+      "quantity": "voltage",
+      "target": "3V3",
+      "simulated": 3.3,
+      "answers": {
+        "openai:MiniMax/MiniMax-M4": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q2",
+      "vin_v": 4.75,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 2.000006,
+      "answers": {
+        "openai:MiniMax/MiniMax-M4": {
+          "value": 2.0,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q3",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": 0.001300156,
+      "answers": {
+        "openai:MiniMax/MiniMax-M4": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q4",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": -0.0012999939999999998,
+      "answers": {
+        "openai:MiniMax/MiniMax-M4": {
+          "value": -0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q5",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "U1",
+      "simulated": 0.001299994,
+      "answers": {
+        "openai:MiniMax/MiniMax-M4": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q6",
+      "vin_v": 5.0,
+      "quantity": "voltage",
+      "target": "3V3",
+      "simulated": 3.3,
+      "answers": {
+        "openai:MiniMax/MiniMax-M4": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q7",
+      "vin_v": 5.0,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 2.000006,
+      "answers": {
+        "openai:MiniMax/MiniMax-M4": {
+          "value": 2.0,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q8",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": 0.001300164,
+      "answers": {
+        "openai:MiniMax/MiniMax-M4": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q9",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": -0.0012999939999999998,
+      "answers": {
+        "openai:MiniMax/MiniMax-M4": {
+          "value": -0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q10",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "U1",
+      "simulated": 0.001299994,
+      "answers": {
+        "openai:MiniMax/MiniMax-M4": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q11",
+      "vin_v": 5.25,
+      "quantity": "voltage",
+      "target": "3V3",
+      "simulated": 3.3,
+      "answers": {
+        "openai:MiniMax/MiniMax-M4": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q12",
+      "vin_v": 5.25,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 2.000006,
+      "answers": {
+        "openai:MiniMax/MiniMax-M4": {
+          "value": 2.0,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q13",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": 0.001300172,
+      "answers": {
+        "openai:MiniMax/MiniMax-M4": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q14",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": -0.0012999939999999998,
+      "answers": {
+        "openai:MiniMax/MiniMax-M4": {
+          "value": -0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q15",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "U1",
+      "simulated": 0.001299994,
+      "answers": {
+        "openai:MiniMax/MiniMax-M4": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    }
+  ],
+  "runner": {
+    "name": "阿里云百炼 Chat Completions",
+    "region": "cn-beijing",
+    "billing": "按量计费"
+  },
+  "archive": {
+    "date": "2026-12-08",
+    "checkout": "a5a53da",
+    "platform": "Windows",
+    "python": "3.12"
+  }
+}

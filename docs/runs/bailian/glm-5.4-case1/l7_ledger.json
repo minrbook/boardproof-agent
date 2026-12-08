@@ -1,0 +1,282 @@
+{
+  "netlist_sha256": "3355433b3eeaf7ac47b73963f8e62cf6f9952453ae27b00f122468750ced2f0f",
+  "spec_sha256": "0234890f83ecaaaf05de735de2cc7447a0e00173abd0982fbbc575506cf03ac4",
+  "ngspice_version": "** ngspice-47 : Circuit level simulation program",
+  "l2_status": "PASS",
+  "l7_status": "WARN",
+  "conditionals": [
+    "[L7] openai:glm-5.4：3/15 项数值相符但电流方向相反",
+    "[L7] openai:glm-5.4 提出 3 条仿真未裁决的疑点，需人工确认"
+  ],
+  "reasons": [],
+  "note": "openai:glm-5.4 12/15 相符",
+  "thresholds": {
+    "tolerance_pct": 10.0,
+    "abs_floor_v": 0.05,
+    "abs_floor_a": 0.0001
+  },
+  "prompt_sha256": "a634d3c9dc53645ffcb23a84838f03c17200e497c6ae47304ffc6fd798501383",
+  "models": [
+    {
+      "model": "openai:glm-5.4",
+      "reported_model": "glm-5.4",
+      "endpoint": "{WorkspaceId}.cn-beijing.maas.aliyuncs.com",
+      "reply": "{\"predictions\": [{\"id\": \"q1\", \"value\": 3.3}, {\"id\": \"q2\", \"value\": 2.0}, {\"id\": \"q3\", \"value\": 0.0013}, {\"id\": \"q4\", \"value\": 0.0013}, {\"id\": \"q5\", \"value\": 0.0013}, {\"id\": \"q6\", \"value\": 3.3}, {\"id\": \"q7\", \"value\": 2.0}, {\"id\": \"q8\", \"value\": 0.0013}, {\"id\": \"q9\", \"value\": 0.0013}, {\"id\": \"q10\", \"value\": 0.0013}, {\"id\": \"q11\", \"value\": 3.3}, {\"id\": \"q12\", \"value\": 2.0}, {\"id\": \"q13\", \"value\": 0.0013}, {\"id\": \"q14\", \"value\": 0.0013}, {\"id\": \"q15\", \"value\": 0.0013}], \"concerns\": [\"LDO 最小压差 1.3V，vin=4.75 时裕量仅 0.15V，接近失稳区，实际器件可能无法维持 3.3V\", \"LED 无独立限流设计考量，电流约 1.3mA 由二极管指数特性决定，对温度和器件离散性极敏感\", \"二极管模型 N=2、IS 极小，非典型 LED 模型，实际工作点可能与预测偏差较大\"]}",
+      "reply_sha256": "5eabab527ea20d77491ac40649f6bf973aee9f5346b5e220d1448f84b6312847",
+      "status": "ANSWERED",
+      "matched": 12,
+      "sign_flipped": 3,
+      "mismatched": 0,
+      "unanswered": 0,
+      "concerns": [
+        "LDO 最小压差 1.3V，vin=4.75 时裕量仅 0.15V，接近失稳区，实际器件可能无法维持 3.3V",
+        "LED 无独立限流设计考量，电流约 1.3mA 由二极管指数特性决定，对温度和器件离散性极敏感",
+        "二极管模型 N=2、IS 极小，非典型 LED 模型，实际工作点可能与预测偏差较大"
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "q1",
+      "vin_v": 4.75,
+      "quantity": "voltage",
+      "target": "3V3",
+      "simulated": 3.3,
+      "answers": {
+        "openai:glm-5.4": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q2",
+      "vin_v": 4.75,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 2.000006,
+      "answers": {
+        "openai:glm-5.4": {
+          "value": 2.0,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q3",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": 0.001300156,
+      "answers": {
+        "openai:glm-5.4": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q4",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": -0.0012999939999999998,
+      "answers": {
+        "openai:glm-5.4": {
+          "value": 0.0013,
+          "verdict": "SIGN_FLIP"
+        }
+      },
+      "consensus": "SPLIT"
+    },
+    {
+      "id": "q5",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "U1",
+      "simulated": 0.001299994,
+      "answers": {
+        "openai:glm-5.4": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q6",
+      "vin_v": 5.0,
+      "quantity": "voltage",
+      "target": "3V3",
+      "simulated": 3.3,
+      "answers": {
+        "openai:glm-5.4": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q7",
+      "vin_v": 5.0,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 2.000006,
+      "answers": {
+        "openai:glm-5.4": {
+          "value": 2.0,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q8",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": 0.001300164,
+      "answers": {
+        "openai:glm-5.4": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q9",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": -0.0012999939999999998,
+      "answers": {
+        "openai:glm-5.4": {
+          "value": 0.0013,
+          "verdict": "SIGN_FLIP"
+        }
+      },
+      "consensus": "SPLIT"
+    },
+    {
+      "id": "q10",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "U1",
+      "simulated": 0.001299994,
+      "answers": {
+        "openai:glm-5.4": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q11",
+      "vin_v": 5.25,
+      "quantity": "voltage",
+      "target": "3V3",
+      "simulated": 3.3,
+      "answers": {
+        "openai:glm-5.4": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q12",
+      "vin_v": 5.25,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 2.000006,
+      "answers": {
+        "openai:glm-5.4": {
+          "value": 2.0,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q13",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": 0.001300172,
+      "answers": {
+        "openai:glm-5.4": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q14",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": -0.0012999939999999998,
+      "answers": {
+        "openai:glm-5.4": {
+          "value": 0.0013,
+          "verdict": "SIGN_FLIP"
+        }
+      },
+      "consensus": "SPLIT"
+    },
+    {
+      "id": "q15",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "U1",
+      "simulated": 0.001299994,
+      "answers": {
+        "openai:glm-5.4": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    }
+  ],
+  "request_options": {
+    "max_tokens": 4096,
+    "reasoning_effort": "low",
+    "response_format": {
+      "type": "json_object"
+    }
+  },
+  "api_responses": [
+    {
+      "model": "glm-5.4",
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 882,
+        "total_tokens": 1572,
+        "completion_tokens": 690,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "image_tokens": 0,
+          "text_tokens": 882
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 342
+        }
+      }
+    }
+  ],
+  "archive": {
+    "date": "2026-12-08",
+    "checkout": "a5a53da",
+    "platform": "Windows",
+    "python": "3.12"
+  }
+}

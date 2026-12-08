@@ -1,0 +1,289 @@
+{
+  "netlist_sha256": "a327c89c902f2328f02939e08e1454ab4b4faeb9b1a475d109f18af5c3b006a5",
+  "spec_sha256": "887f6adc761ae65ed63b436e4cdd36c57b8f86e813abae3fda03d1685a0b2a4b",
+  "ngspice_version": "** ngspice-47 : Circuit level simulation program",
+  "l2_status": "PASS",
+  "l7_status": "WARN",
+  "conditionals": [
+    "[L7] grok:grok-4.7 提出 3 条仿真未裁决的疑点，需人工确认"
+  ],
+  "reasons": [],
+  "note": "grok:grok-4.7 15/15 相符",
+  "thresholds": {
+    "tolerance_pct": 10.0,
+    "abs_floor_v": 0.05,
+    "abs_floor_a": 0.0001
+  },
+  "prompt_sha256": "750b0cd15dd7dffedda6853802015a7444bc08420c2b8553a142f16ddc569017",
+  "models": [
+    {
+      "model": "grok:grok-4.7",
+      "reported_model": "grok-4.7-build",
+      "endpoint": null,
+      "reply": "{\"predictions\": [{\"id\": \"q1\", \"value\": 1.995582}, {\"id\": \"q2\", \"value\": -4.498161e-11}, {\"id\": \"q3\", \"value\": 0.002754418}, {\"id\": \"q4\", \"value\": 0.038}, {\"id\": \"q5\", \"value\": 0.002754418}, {\"id\": \"q6\", \"value\": 2.0}, {\"id\": \"q7\", \"value\": -4.523161e-11}, {\"id\": \"q8\", \"value\": 0.003}, {\"id\": \"q9\", \"value\": 0.04}, {\"id\": \"q10\", \"value\": 0.003}, {\"id\": \"q11\", \"value\": 2.004076}, {\"id\": \"q12\", \"value\": -4.548161e-11}, {\"id\": \"q13\", \"value\": 0.003245924}, {\"id\": \"q14\", \"value\": 0.042}, {\"id\": \"q15\", \"value\": 0.003245924}], \"concerns\": [\"D1 阳极接 GND、阴极接 5V，正常供电下始终反偏，电流仅为 -IS 加上 ngspice 默认 gmin=1e-12 的并联漏电，若仿真关闭 gmin 则约为 -4.023e-11 A。\", \"线圈 RK1_COIL 直接跨接在 5V 与 GND 上，无开关，上电即持续通电约 38–42 mA。\", \"D2 的 IS 极小，LED_A 稳定在约 2.00 V，R1 与 D2 电流相等，均由 (vin-Vf)/1k 决定。\"]}",
+      "reply_sha256": "a2927758cf311782b72f18d008cd75a0fdb66d021cf32e06d67b47528c0e6037",
+      "status": "ANSWERED",
+      "matched": 15,
+      "sign_flipped": 0,
+      "mismatched": 0,
+      "unanswered": 0,
+      "concerns": [
+        "D1 阳极接 GND、阴极接 5V，正常供电下始终反偏，电流仅为 -IS 加上 ngspice 默认 gmin=1e-12 的并联漏电，若仿真关闭 gmin 则约为 -4.023e-11 A。",
+        "线圈 RK1_COIL 直接跨接在 5V 与 GND 上，无开关，上电即持续通电约 38–42 mA。",
+        "D2 的 IS 极小，LED_A 稳定在约 2.00 V，R1 与 D2 电流相等，均由 (vin-Vf)/1k 决定。"
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "q1",
+      "vin_v": 4.75,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 1.99561,
+      "answers": {
+        "grok:grok-4.7": {
+          "value": 1.995582,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q2",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": -4.49815e-11,
+      "answers": {
+        "grok:grok-4.7": {
+          "value": -4.498161e-11,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q3",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "D2",
+      "simulated": 0.002755935,
+      "answers": {
+        "grok:grok-4.7": {
+          "value": 0.002754418,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q4",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "K1",
+      "simulated": 0.038,
+      "answers": {
+        "grok:grok-4.7": {
+          "value": 0.038,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q5",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": 0.00275439,
+      "answers": {
+        "grok:grok-4.7": {
+          "value": 0.002754418,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q6",
+      "vin_v": 5.0,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 2.000016,
+      "answers": {
+        "grok:grok-4.7": {
+          "value": 2.0,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q7",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": -4.52316e-11,
+      "answers": {
+        "grok:grok-4.7": {
+          "value": -4.523161e-11,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q8",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "D2",
+      "simulated": 0.003000987,
+      "answers": {
+        "grok:grok-4.7": {
+          "value": 0.003,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q9",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "K1",
+      "simulated": 0.04,
+      "answers": {
+        "grok:grok-4.7": {
+          "value": 0.04,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q10",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": 0.002999984,
+      "answers": {
+        "grok:grok-4.7": {
+          "value": 0.003,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q11",
+      "vin_v": 5.25,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 2.004085,
+      "answers": {
+        "grok:grok-4.7": {
+          "value": 2.004076,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q12",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": -4.54816e-11,
+      "answers": {
+        "grok:grok-4.7": {
+          "value": -4.548161e-11,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q13",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "D2",
+      "simulated": 0.003246567,
+      "answers": {
+        "grok:grok-4.7": {
+          "value": 0.003245924,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q14",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "K1",
+      "simulated": 0.042,
+      "answers": {
+        "grok:grok-4.7": {
+          "value": 0.042,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q15",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": 0.0032459150000000003,
+      "answers": {
+        "grok:grok-4.7": {
+          "value": 0.003245924,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    }
+  ],
+  "runner": {
+    "name": "Grok Build CLI",
+    "version": "grok 1.0.92 (b06756fd6256) [stable]",
+    "requested_model": "grok-4.7",
+    "requested_reasoning_effort": "low",
+    "selected_model": "grok-4.7-build",
+    "status": "end_turn",
+    "reasoning_effort": "low",
+    "usage": {
+      "inputTokens": 15867,
+      "outputTokens": 9544,
+      "totalTokens": 25411,
+      "cachedReadTokens": 1664,
+      "cacheCreationTokens": 0,
+      "reasoningTokens": 9145,
+      "modelCalls": 1,
+      "apiDurationMs": 118346,
+      "modelUsage": {
+        "grok-4.7-build": {
+          "inputTokens": 15867,
+          "outputTokens": 9544,
+          "totalTokens": 25411,
+          "cachedReadTokens": 1664,
+          "cacheCreationTokens": 0,
+          "reasoningTokens": 9145,
+          "modelCalls": 1,
+          "apiDurationMs": 118346
+        }
+      },
+      "numTurns": 1
+    },
+    "tool_steps": [],
+    "initial_capture_recovered": false
+  },
+  "archive": {
+    "date": "2026-12-08",
+    "checkout": "a5a53da",
+    "platform": "Windows",
+    "python": "3.12"
+  }
+}

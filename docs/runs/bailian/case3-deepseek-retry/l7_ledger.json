@@ -1,0 +1,285 @@
+{
+  "netlist_sha256": "a327c89c902f2328f02939e08e1454ab4b4faeb9b1a475d109f18af5c3b006a5",
+  "spec_sha256": "887f6adc761ae65ed63b436e4cdd36c57b8f86e813abae3fda03d1685a0b2a4b",
+  "ngspice_version": "** ngspice-47 : Circuit level simulation program",
+  "l2_status": "PASS",
+  "l7_status": "WARN",
+  "conditionals": [
+    "[L7] openai:deepseek-v4.1-flash 提出 2 条仿真未裁决的疑点，需人工确认"
+  ],
+  "reasons": [],
+  "note": "openai:deepseek-v4.1-flash 15/15 相符",
+  "thresholds": {
+    "tolerance_pct": 10.0,
+    "abs_floor_v": 0.05,
+    "abs_floor_a": 0.0001
+  },
+  "prompt_sha256": "750b0cd15dd7dffedda6853802015a7444bc08420c2b8553a142f16ddc569017",
+  "models": [
+    {
+      "model": "openai:deepseek-v4.1-flash",
+      "reported_model": "deepseek-v4.1-flash",
+      "endpoint": "{WorkspaceId}.cn-beijing.maas.aliyuncs.com",
+      "reply": "{\"predictions\": [{\"id\": \"q1\", \"value\": 1.995525979}, {\"id\": \"q2\", \"value\": -4.498161e-11}, {\"id\": \"q3\", \"value\": 0.002754474021}, {\"id\": \"q4\", \"value\": 0.038}, {\"id\": \"q5\", \"value\": 0.002754474021}, {\"id\": \"q6\", \"value\": 1.999943815}, {\"id\": \"q7\", \"value\": -4.523161e-11}, {\"id\": \"q8\", \"value\": 0.003000056185}, {\"id\": \"q9\", \"value\": 0.04}, {\"id\": \"q10\", \"value\": 0.003000056185}, {\"id\": \"q11\", \"value\": 2.004019312}, {\"id\": \"q12\", \"value\": -4.548161e-11}, {\"id\": \"q13\", \"value\": 0.003245980688}, {\"id\": \"q14\", \"value\": 0.042}, {\"id\": \"q15\", \"value\": 0.003245980688}], \"concerns\": [\"D1 反偏，仅贡献反向漏电流；若设计依赖其钳位/导通需确认极性和击穿参数。\", \"D2 模型正向压降约 2 V，需确认是否符合实际 LED 模型。\"]}",
+      "reply_sha256": "2a6da93c02351ebd3a051040e7f6b4b41ecc82dd0ddb07a72e85f06c121d21c7",
+      "status": "ANSWERED",
+      "matched": 15,
+      "sign_flipped": 0,
+      "mismatched": 0,
+      "unanswered": 0,
+      "concerns": [
+        "D1 反偏，仅贡献反向漏电流；若设计依赖其钳位/导通需确认极性和击穿参数。",
+        "D2 模型正向压降约 2 V，需确认是否符合实际 LED 模型。"
+      ],
+      "call": {
+        "request_options": {
+          "enable_thinking": true,
+          "reasoning_effort": "high",
+          "max_tokens": 49152,
+          "response_format": {
+            "type": "json_object"
+          }
+        },
+        "reported_model": "deepseek-v4.1-flash",
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 807,
+          "total_tokens": 42288,
+          "completion_tokens": 41481,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "image_tokens": 0,
+            "text_tokens": 807
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 41155,
+            "text_tokens": 325
+          }
+        },
+        "elapsed_seconds": 269.594
+      }
+    }
+  ],
+  "questions": [
+    {
+      "id": "q1",
+      "vin_v": 4.75,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 1.99561,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 1.995525979,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q2",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": -4.49815e-11,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": -4.498161e-11,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q3",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "D2",
+      "simulated": 0.002755935,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 0.002754474021,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q4",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "K1",
+      "simulated": 0.038,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 0.038,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q5",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": 0.00275439,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 0.002754474021,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q6",
+      "vin_v": 5.0,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 2.000016,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 1.999943815,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q7",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": -4.52316e-11,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": -4.523161e-11,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q8",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "D2",
+      "simulated": 0.003000987,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 0.003000056185,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q9",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "K1",
+      "simulated": 0.04,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 0.04,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q10",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": 0.002999984,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 0.003000056185,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q11",
+      "vin_v": 5.25,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 2.004085,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 2.004019312,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q12",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": -4.54816e-11,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": -4.548161e-11,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q13",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "D2",
+      "simulated": 0.003246567,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 0.003245980688,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q14",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "K1",
+      "simulated": 0.042,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 0.042,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q15",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": 0.0032459150000000003,
+      "answers": {
+        "openai:deepseek-v4.1-flash": {
+          "value": 0.003245980688,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    }
+  ],
+  "runner": {
+    "name": "阿里云百炼 Chat Completions",
+    "region": "cn-beijing"
+  },
+  "archive": {
+    "date": "2026-12-08",
+    "checkout": "a5a53da",
+    "platform": "Windows",
+    "python": "3.12"
+  }
+}

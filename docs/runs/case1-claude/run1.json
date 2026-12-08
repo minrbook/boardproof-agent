@@ -1,0 +1,252 @@
+{
+  "netlist_sha256": "3355433b3eeaf7ac47b73963f8e62cf6f9952453ae27b00f122468750ced2f0f",
+  "spec_sha256": "0234890f83ecaaaf05de735de2cc7447a0e00173abd0982fbbc575506cf03ac4",
+  "ngspice_version": "** ngspice-47 : Circuit level simulation program",
+  "l2_status": "PASS",
+  "l7_status": "WARN",
+  "conditionals": [
+    "[L7] claude:claude-sonnet-5-5 提出 6 条仿真未裁决的疑点，需人工确认"
+  ],
+  "reasons": [],
+  "note": "claude:claude-sonnet-5-5 15/15 相符",
+  "thresholds": {
+    "tolerance_pct": 10.0,
+    "abs_floor_v": 0.05,
+    "abs_floor_a": 0.0001
+  },
+  "prompt_sha256": "db0eddc0521de6c650a003daa23c7f32f193eb211e0f54b543a91f938194ed38",
+  "models": [
+    {
+      "model": "claude:claude-sonnet-5-5",
+      "reported_model": "claude-sonnet-5-5",
+      "endpoint": "api.aigocode.app",
+      "reply": "{\"predictions\":[{\"id\":\"q1\",\"value\":3.3},{\"id\":\"q2\",\"value\":2.0},{\"id\":\"q3\",\"value\":0.0013},{\"id\":\"q4\",\"value\":-0.0013},{\"id\":\"q5\",\"value\":0.0013},{\"id\":\"q6\",\"value\":3.3},{\"id\":\"q7\",\"value\":2.0},{\"id\":\"q8\",\"value\":0.0013},{\"id\":\"q9\",\"value\":-0.0013},{\"id\":\"q10\",\"value\":0.0013},{\"id\":\"q11\",\"value\":3.3},{\"id\":\"q12\",\"value\":2.0},{\"id\":\"q13\",\"value\":0.0013},{\"id\":\"q14\",\"value\":-0.0013},{\"id\":\"q15\",\"value\":0.0013}],\"concerns\":[\"LED 模型参数 IS=2.1e-20、N=2 使正向压降约 2.0V，对应约 1.3mA 电流，这一点需对照实际 LED 数据手册确认。\",\"LED 阳极接 3V3 通过 1k 电阻、阴极接地，亮度和电流应与实际 LED 规格核对。\",\"LDO 为理想行为模型，输入 4.75V 时压差余量为 3.45V−3.3V=0.15V，不含静态电流、压差随负载变化、限流或热特性。\",\"在 4.75V 至 5.25V 的输入范围内输出均被钳在 3.3V，故预测值与输入电压无关；真实 LDO 的压差裕量和线性调整率需另行核对。\",\"U1 的电流取输入引脚流入电流，其符号按子电路输入节点约定判断，需人工确认。\",\"5V 输入侧仅有 10uF 电容，缺少输入保护与大容量滤波，需人工确认。\"]}",
+      "reply_sha256": "be04689cd7d3319db566cb9e128aefad1a169e385d1a15ce2e41d17c1b5ea031",
+      "status": "ANSWERED",
+      "matched": 15,
+      "sign_flipped": 0,
+      "mismatched": 0,
+      "unanswered": 0,
+      "concerns": [
+        "LED 模型参数 IS=2.1e-20、N=2 使正向压降约 2.0V，对应约 1.3mA 电流，这一点需对照实际 LED 数据手册确认。",
+        "LED 阳极接 3V3 通过 1k 电阻、阴极接地，亮度和电流应与实际 LED 规格核对。",
+        "LDO 为理想行为模型，输入 4.75V 时压差余量为 3.45V−3.3V=0.15V，不含静态电流、压差随负载变化、限流或热特性。",
+        "在 4.75V 至 5.25V 的输入范围内输出均被钳在 3.3V，故预测值与输入电压无关；真实 LDO 的压差裕量和线性调整率需另行核对。",
+        "U1 的电流取输入引脚流入电流，其符号按子电路输入节点约定判断，需人工确认。",
+        "5V 输入侧仅有 10uF 电容，缺少输入保护与大容量滤波，需人工确认。"
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "q1",
+      "vin_v": 4.75,
+      "quantity": "voltage",
+      "target": "3V3",
+      "simulated": 3.3,
+      "answers": {
+        "claude:claude-sonnet-5-5": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q2",
+      "vin_v": 4.75,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 2.000006,
+      "answers": {
+        "claude:claude-sonnet-5-5": {
+          "value": 2.0,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q3",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": 0.001300156,
+      "answers": {
+        "claude:claude-sonnet-5-5": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q4",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": -0.0012999939999999998,
+      "answers": {
+        "claude:claude-sonnet-5-5": {
+          "value": -0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q5",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "U1",
+      "simulated": 0.001299994,
+      "answers": {
+        "claude:claude-sonnet-5-5": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q6",
+      "vin_v": 5.0,
+      "quantity": "voltage",
+      "target": "3V3",
+      "simulated": 3.3,
+      "answers": {
+        "claude:claude-sonnet-5-5": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q7",
+      "vin_v": 5.0,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 2.000006,
+      "answers": {
+        "claude:claude-sonnet-5-5": {
+          "value": 2.0,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q8",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": 0.001300164,
+      "answers": {
+        "claude:claude-sonnet-5-5": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q9",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": -0.0012999939999999998,
+      "answers": {
+        "claude:claude-sonnet-5-5": {
+          "value": -0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q10",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "U1",
+      "simulated": 0.001299994,
+      "answers": {
+        "claude:claude-sonnet-5-5": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q11",
+      "vin_v": 5.25,
+      "quantity": "voltage",
+      "target": "3V3",
+      "simulated": 3.3,
+      "answers": {
+        "claude:claude-sonnet-5-5": {
+          "value": 3.3,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q12",
+      "vin_v": 5.25,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 2.000006,
+      "answers": {
+        "claude:claude-sonnet-5-5": {
+          "value": 2.0,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q13",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": 0.001300172,
+      "answers": {
+        "claude:claude-sonnet-5-5": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q14",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": -0.0012999939999999998,
+      "answers": {
+        "claude:claude-sonnet-5-5": {
+          "value": -0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q15",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "U1",
+      "simulated": 0.001299994,
+      "answers": {
+        "claude:claude-sonnet-5-5": {
+          "value": 0.0013,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    }
+  ]
+}
