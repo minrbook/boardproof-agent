@@ -21,6 +21,7 @@ AI 或人工生成的 PCB 设计，即使通过 ERC/DRC，仍可能存在器件�
 | 电气间隙/爬电（L4）、走线 I²R（L5） | 已实现 |
 | 变异自证（L6）、追溯证书（L8） | 已实现 |
 | 修复计划 `--fix-plan`（只出计划，不改工程） | 已实现 |
+| 降额档位 `--profile`（`desktop` / `strict` / 自定义 YAML） | 已实现 |
 | 模型预测台账（L7，`--models` / `review`） | 已实现：模型先预测，仿真裁决，只进灰区项 |
 | Agent Skill（`skills/boardproof/`） | 已提供，并在真实 CLI Agent 会话中验证（[记录](docs/Agent-Skill-实测.md)） |
 | 演示视频 | 尚未发布 |
@@ -43,7 +44,7 @@ boardproof doctor   # 探测 lceda-pro 与 ngspice，不可用则报 ENV_NOT_REA
 验证一个工程：
 
 ```bash
-boardproof verify <工程路径> --spec <acceptance_spec.yaml> [--out DIR] [--fix-plan]
+boardproof verify <工程路径> --spec <acceptance_spec.yaml> [--out DIR] [--fix-plan] [--profile desktop|strict]
 boardproof verify <工程路径> --models bl:qwen4-max,claude:claude-sonnet-5-5   # 加跑 L7
 boardproof verify-pack <证据包目录>   # 校验证据包是否被改动
 ```

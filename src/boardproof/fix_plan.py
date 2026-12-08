@@ -16,7 +16,7 @@ from typing import Any, Iterable
 
 import yaml
 
-from boardproof.l3 import profile_path
+from boardproof.l3 import BUILTIN_PROFILES, DEFAULT_PROFILE, ResolvedProfile, profile_path, resolve_profile
 from boardproof.layers import format_layer, is_layer_id
 
 KNOWN_KINDS: tuple[str, ...] = (
@@ -29,7 +29,7 @@ KNOWN_KINDS: tuple[str, ...] = (
     "trace_widen",              # L5：I²R 预警 → 加宽走线
 )
 NOTE = "只出修复计划，不自动修改工程，由人执行修复"
-PROFILE_NAME = "desktop"
+PROFILE_NAME = DEFAULT_PROFILE
 
 _RE_L1_BOM = re.compile(r"BOM 第 (\d+) 行（位号 ([^）]+)）缺少立创编号")
 _RE_L1_PCB_DRC = re.compile(r"PCB「([^」]+)」DRC 未通过")
@@ -94,21 +94,50 @@ def _extract_endpoints(coords: Any) -> list[list[float]] | None:
 
 
 def load_whitelist(
-    profile_name: str = PROFILE_NAME,
+    profile_name: str | Path | ResolvedProfile = PROFILE_NAME,
 ) -> tuple[list[str], str | None, list[str]]:
-    """读取 l3.profile_path(profile_name) 指向的 YAML 的 fix_plan 段，返回 (whitelist, source, errors)。"""
-    try:
+    """读取指定 profile（内置名、YAML 文件路径或 ResolvedProfile）的 fix_plan 段，返回 (whitelist, source, errors)。"""
+    label: str
+    yaml_path: Path
+    if isinstance(profile_name, ResolvedProfile):
+        label = profile_name.name or profile_name.raw
+        if profile_name.error is not None or profile_name.path is None:
+            err = profile_name.error or f"无效的 profile：{profile_name.raw}"
+            return [], None, [f"[FIX_PLAN] {err}"]
+        yaml_path = (
+            Path(profile_path(profile_name.name))
+            if profile_name.is_builtin
+            else profile_name.path
+        )
+    elif isinstance(profile_name, Path):
+        resolved = resolve_profile(profile_name)
+        label = resolved.name or resolved.raw
+        if resolved.error is not None or resolved.path is None:
+            err = resolved.error or f"无效的 profile：{profile_name}"
+            return [], None, [f"[FIX_PLAN] {err}"]
+        yaml_path = resolved.path
+    elif isinstance(profile_name, str) and profile_name in BUILTIN_PROFILES:
+        label = profile_name
         yaml_path = Path(profile_path(profile_name))
+    else:
+        resolved = resolve_profile(profile_name)
+        label = resolved.name or resolved.raw
+        if resolved.error is not None or resolved.path is None:
+            err = resolved.error or f"无效的 profile：{profile_name}"
+            return [], None, [f"[FIX_PLAN] {err}"]
+        yaml_path = resolved.path
+
+    try:
         data = yaml.safe_load(yaml_path.read_text(encoding="utf-8"))
     except Exception as exc:
-        return [], None, [f"[FIX_PLAN] 读取 profile「{profile_name}」失败：{exc}"]
+        return [], None, [f"[FIX_PLAN] 读取 profile「{label}」失败：{exc}"]
 
     if not isinstance(data, dict):
-        return [], None, [f"[FIX_PLAN] profile「{profile_name}」格式无效：根节点必须为映射"]
+        return [], None, [f"[FIX_PLAN] profile「{label}」格式无效：根节点必须为映射"]
 
     section = data.get("fix_plan")
     if not isinstance(section, dict):
-        return [], None, [f"[FIX_PLAN] profile「{profile_name}」缺少 fix_plan 段或格式无效"]
+        return [], None, [f"[FIX_PLAN] profile「{label}」缺少 fix_plan 段或格式无效"]
 
     errors: list[str] = []
     raw_whitelist = section.get("whitelist")
@@ -118,7 +147,7 @@ def load_whitelist(
         isinstance(item, str) for item in raw_whitelist
     ):
         errors.append(
-            f"[FIX_PLAN] profile「{profile_name}」的 fix_plan.whitelist 必须是字符串列表"
+            f"[FIX_PLAN] profile「{label}」的 fix_plan.whitelist 必须是字符串列表"
         )
     else:
         unknown: list[str] = []
@@ -134,11 +163,11 @@ def load_whitelist(
                 seen.add(kind)
         if unknown:
             errors.append(
-                f"[FIX_PLAN] profile「{profile_name}」的 fix_plan.whitelist 含未知类别：{', '.join(unknown)}"
+                f"[FIX_PLAN] profile「{label}」的 fix_plan.whitelist 含未知类别：{', '.join(unknown)}"
             )
         if duplicates:
             errors.append(
-                f"[FIX_PLAN] profile「{profile_name}」的 fix_plan.whitelist 含重复项：{', '.join(duplicates)}"
+                f"[FIX_PLAN] profile「{label}」的 fix_plan.whitelist 含重复项：{', '.join(duplicates)}"
             )
         if not errors:
             parsed_whitelist = list(raw_whitelist)
@@ -147,7 +176,7 @@ def load_whitelist(
     source: str | None = None
     if not isinstance(raw_source, str) or not raw_source.strip():
         errors.append(
-            f"[FIX_PLAN] profile「{profile_name}」的 fix_plan.source 必须是非空字符串"
+            f"[FIX_PLAN] profile「{label}」的 fix_plan.source 必须是非空字符串"
         )
     else:
         source = raw_source
@@ -901,6 +930,8 @@ def plan_record(
     planned: list[FixItem],
     human_eco: list[FixItem],
     errors: list[str],
+    *,
+    profile: str = PROFILE_NAME,
 ) -> dict[str, Any]:
     """生成写入证据包的 fix_plan 段记录。"""
     if not enabled:
@@ -911,7 +942,7 @@ def plan_record(
     return {
         "enabled": True,
         "note": NOTE,
-        "profile": PROFILE_NAME,
+        "profile": profile,
         "whitelist": list(whitelist),
         "whitelist_source": source,
         "planned": [to_dict(item) for item in planned],

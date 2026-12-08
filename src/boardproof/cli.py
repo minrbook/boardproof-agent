@@ -5,7 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from boardproof import l2, l7, warn_items
+from boardproof import l2, l3, l7, warn_items
 from boardproof.doctor import run_doctor
 from boardproof.l8 import EvidenceBuildError, verify_pack
 from boardproof.verdict_arbiter import Verdict
@@ -160,6 +160,12 @@ def main(argv: list[str] | None = None) -> None:
     )
 
     verify_parser.add_argument(
+        "--profile",
+        default=l3.DEFAULT_PROFILE,
+        metavar="NAME|PATH",
+        help=f"降额 profile：内置名（{'、'.join(l3.BUILTIN_PROFILES)}）或 YAML 路径，默认 {l3.DEFAULT_PROFILE}",
+    )
+    verify_parser.add_argument(
         "--models",
         default=None,
         metavar="通道:模型,…",
@@ -186,6 +192,7 @@ def main(argv: list[str] | None = None) -> None:
                 args.out,
                 spec_path=args.spec,
                 fix_plan=args.fix_plan,
+                profile=args.profile,
                 **({"models": _split_models(args.models)} if args.models else {}),
             )
         except EvidenceBuildError as exc:

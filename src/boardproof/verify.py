@@ -24,12 +24,13 @@ L5_LAYER_LABEL = "L5 I²R 估算"
 L6_LAYER_LABEL = "L6 变异击杀率"
 
 # 默认档位下 L1–L6、L8 均已实现，不再有未实现的必需层；L7 默认非必需。
-# 严格模式下 L7 必需，--skip-llm 仅在严格模式下使其列入 not_run、结论最高 CONDITIONAL；待做 --profile 时实现。
+# --profile strict 时 L7 为必需层：未给 --models 即列入 not_run，结论最高 CONDITIONAL。
+# --skip-llm 参数尚未实现。
 UNIMPLEMENTED_LAYERS: tuple[tuple[str, str], ...] = ()
 
 EVIDENCE_NOTE = (
     "已实现 L1–L6、L8；"
-    "L7 默认非必需，严格模式下必需（严格模式待 --profile 实现）"
+    "L7 默认非必需；--profile strict 下必需"
 )
 
 
@@ -135,6 +136,7 @@ def _collect_artifacts(
     resolved_spec_path: Path | None,
     raw_enet: Any,
     l2_layer: dict[str, Any],
+    resolved_profile: l3.ResolvedProfile | None = None,
 ) -> dict[str, bytes]:
     """收集可用原始工件原样字节；缺失项跳过不写入。"""
     artifacts: dict[str, bytes] = {}
@@ -143,12 +145,16 @@ def _collect_artifacts(
             artifacts["acceptance_spec.yaml"] = resolved_spec_path.read_bytes()
         except OSError:
             pass
-    try:
-        profile_file = Path(l3.profile_path("desktop"))
-        if profile_file.is_file():
-            artifacts["profile_desktop.yaml"] = profile_file.read_bytes()
-    except Exception:
-        pass
+    profile = resolved_profile or l3.resolve_profile(None)
+    if (
+        profile.error is None
+        and profile.path is not None
+        and profile.artifact_name is not None
+    ):
+        try:
+            artifacts[profile.artifact_name] = profile.path.read_bytes()
+        except OSError:
+            pass
     if isinstance(raw_enet, str) and raw_enet:
         artifacts["netlist.enet"] = raw_enet.encode("utf-8")
     l2_netlist = l2_layer.get("netlist")
@@ -175,6 +181,7 @@ def _write_evidence_pack(
     *,
     fix_plan_record: dict[str, Any],
     l7_layer: dict[str, Any] | None = None,
+    profile_meta: dict[str, Any] | None = None,
 ) -> Path:
     now = datetime.now().astimezone()
     stamp = now.strftime("%Y%m%d-%H%M%S")
@@ -193,6 +200,7 @@ def _write_evidence_pack(
         "tools": {
             "lceda_pro_version": lceda_pro_version,
         },
+        "profile": profile_meta or {"name": l3.DEFAULT_PROFILE, "strict": False},
         "layers": _build_layers(
             l1_layer=l1_layer,
             l2_layer=l2_layer,
@@ -224,11 +232,24 @@ def run_verify(
     spec_path: str | Path | None = None,
     fix_plan: bool = False,
     models: list[str] | None = None,
+    profile: str | Path | None = None,
 ) -> tuple[Decision, Path]:
     """执行完整验证流程并写出信任证据包，返回 (Decision, pack_path)。"""
     kind, project_path, root_dir = resolve_project(path)
     hash_target = project_path if kind == "eprj2" else root_dir
     sha256_before = project_hash(hash_target)
+
+    # 解析降额 profile：内置名（desktop/strict）或 YAML 路径；解析失败不静默回退，交各层失败闭合。
+    resolved_profile = l3.resolve_profile(profile)
+    strict_mode = resolved_profile.is_builtin and resolved_profile.name == "strict"
+    profile_meta = {
+        "name": resolved_profile.name,
+        "path": str(resolved_profile.path) if resolved_profile.path is not None else None,
+        "sha256": resolved_profile.sha256,
+        "source": "builtin" if resolved_profile.is_builtin else "file",
+        "strict": strict_mode,
+        "error": resolved_profile.error,
+    }
 
     # 解析验收规格文件路径：未显式传入时默认查找工程目录下 acceptance_spec.yaml，缺失则交由 L2/L3/L4/L5/L6 判 ERROR。
     resolved_spec_path: Path | None
@@ -380,21 +401,26 @@ def run_verify(
         raw_dict.get("enet"),
         resolved_spec_path,
         l2_result,
+        profile_path=resolved_profile,
     )
     l4_result = l4.run(
         raw_dict.get("pcb_geometry"),
         resolved_spec_path,
         raw_dict.get("geometry_errors"),
+        strict=strict_mode,
     )
     l5_result = l5.run(
         raw_dict.get("pcb_geometry"),
         resolved_spec_path,
         raw_dict.get("geometry_errors"),
+        profile_path=resolved_profile,
     )
     l6_result = l6.run(
         raw_dict,
         resolved_spec_path,
         lambda: project_hash(hash_target),
+        profile_path=resolved_profile,
+        strict=strict_mode,
     )
     sha256_after = project_hash(hash_target)
 
@@ -491,7 +517,7 @@ def run_verify(
     # 按需生成修复计划（只读各层结果，不回写工程）；白名单加载或修复项生成失败时失败闭合。
     eco_items: list[str] = []
     if fix_plan:
-        whitelist, source, wl_errors = fix_plan_mod.load_whitelist()
+        whitelist, source, wl_errors = fix_plan_mod.load_whitelist(resolved_profile)
         fix_plan_errors: list[str] = list(wl_errors)
         if wl_errors:
             planned_items: list[fix_plan_mod.FixItem] = []
@@ -530,13 +556,18 @@ def run_verify(
         conditionals.extend(l7_result.conditionals)
         l7_layer = {
             "status": l7_result.status,
-            "required": False,
+            "required": strict_mode,
             "name": l7.LAYER_NAME,
             "conditionals": list(l7_result.conditionals),
             **l7_result.details,
         }
+    elif strict_mode:
+        # 严格模式下 L7 为必需层：未给 --models 即列入 not_run，结论最高 CONDITIONAL。
+        l7_layer = {"status": "NOT_RUN", "required": True, "name": l7.LAYER_NAME}
 
     not_run = [f"{code} {name}" for code, name in UNIMPLEMENTED_LAYERS]
+    if strict_mode and not models:
+        not_run.append(f"L7 {l7.LAYER_NAME}")
     evidence = Evidence(
         l1_passed=l1_passed,
         blockers=blockers,
@@ -549,7 +580,9 @@ def run_verify(
     )
 
     decision = arbitrate(evidence)
-    artifacts = _collect_artifacts(resolved_spec_path, raw_dict.get("enet"), l2_layer)
+    artifacts = _collect_artifacts(
+        resolved_spec_path, raw_dict.get("enet"), l2_layer, resolved_profile
+    )
     pack_path = _write_evidence_pack(
         out_dir=out_dir,
         project_path=project_path,
@@ -567,5 +600,6 @@ def run_verify(
         artifacts=artifacts,
         fix_plan_record=fix_plan_record,
         l7_layer=l7_layer,
+        profile_meta=profile_meta,
     )
     return decision, pack_path

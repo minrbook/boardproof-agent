@@ -979,6 +979,9 @@ def _run_layers(
     raw_data: dict[str, Any],
     spec_path: Path,
     disabled_layers: frozenset[str],
+    *,
+    profile_path: Path | l3.ResolvedProfile | None = None,
+    strict: bool = False,
 ) -> dict[str, dict[str, Any]]:
     results: dict[str, dict[str, Any]] = {}
 
@@ -1009,6 +1012,7 @@ def _run_layers(
             raw_data.get("enet"),
             spec_path,
             l2_res,
+            profile_path=profile_path,
         )
         results["L3"] = {"status": l3_res.status, "reasons": list(l3_res.reasons)}
 
@@ -1019,6 +1023,7 @@ def _run_layers(
             raw_data.get("pcb_geometry"),
             spec_path,
             raw_data.get("geometry_errors"),
+            strict=strict,
         )
         results["L4"] = {"status": l4_res.status, "reasons": list(l4_res.reasons)}
 
@@ -1055,6 +1060,9 @@ def _execute_l6(
     raw: dict[str, Any] | None,
     spec_path: Path | None,
     disabled_layers: frozenset[str],
+    *,
+    profile_path: Path | l3.ResolvedProfile | None = None,
+    strict: bool = False,
 ) -> tuple[
     Literal["PASS", "FAIL", "ERROR"],
     list[str],
@@ -1099,7 +1107,13 @@ def _execute_l6(
             [],
         )
 
-    baseline = _run_layers(copy.deepcopy(raw), resolved_spec_path, disabled_layers)
+    baseline = _run_layers(
+        copy.deepcopy(raw),
+        resolved_spec_path,
+        disabled_layers,
+        profile_path=profile_path,
+        strict=strict,
+    )
     error_layers = [
         layer_name
         for layer_name in VALID_LAYERS
@@ -1198,7 +1212,13 @@ def _execute_l6(
             )
             continue
 
-        mutant_layers = _run_layers(mutated_raw, resolved_spec_path, disabled_layers)
+        mutant_layers = _run_layers(
+            mutated_raw,
+            resolved_spec_path,
+            disabled_layers,
+            profile_path=profile_path,
+            strict=strict,
+        )
         caught_by = _evaluate_caught_by(baseline, mutant_layers)
         killed = any(item["layer"] == expected_layer for item in caught_by)
         caught_by_layer_error_only = bool(
@@ -1280,6 +1300,8 @@ def run(
     spec_path: Path | None,
     integrity_check: Callable[[], str],
     *,
+    profile_path: Path | l3.ResolvedProfile | None = None,
+    strict: bool = False,
     _disabled_layers: frozenset[str] = frozenset(),
 ) -> L6Result:
     """运行 L6 变异自证并返回 ``L6Result``。
@@ -1313,7 +1335,13 @@ def run(
         note,
         baseline,
         mutant_records,
-    ) = _execute_l6(raw, spec_path, disabled)
+    ) = _execute_l6(
+        raw,
+        spec_path,
+        disabled,
+        profile_path=profile_path,
+        strict=strict,
+    )
 
     try:
         integrity_after = integrity_check()

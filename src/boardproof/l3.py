@@ -20,6 +20,20 @@ import yaml
 from boardproof.l2 import L2Result
 
 DEFAULT_PROFILE = "desktop"
+BUILTIN_PROFILES: tuple[str, ...] = ("desktop", "strict")
+
+
+@dataclass(frozen=True)
+class ResolvedProfile:
+    """已解析的 profile 配置信息（内置名或 YAML 文件路径）。"""
+
+    raw: str
+    name: str
+    path: Path | None
+    is_builtin: bool
+    artifact_name: str | None
+    sha256: str | None
+    error: str | None = None
 
 _STRESS_SOURCE = "L2 .op（各工况点取最差值）"
 
@@ -122,6 +136,143 @@ def profile_path(name: str) -> Path:
     return Path(str(_builtin_profile_resource(name)))
 
 
+def _safe_artifact_stem(path: Path) -> str:
+    stem = path.stem.strip()
+    if stem and stem not in (".", "..") and "/" not in stem and "\\" not in stem:
+        return stem
+    fallback = path.name.strip()
+    if fallback and fallback not in (".", "..") and "/" not in fallback and "\\" not in fallback:
+        return fallback
+    return "custom"
+
+
+def resolve_profile(profile: str | Path | ResolvedProfile | None = None) -> ResolvedProfile:
+    """解析 --profile 参数（内置名 desktop/strict 或 YAML 文件路径）；失败不静默回退 desktop。"""
+    if isinstance(profile, ResolvedProfile):
+        return profile
+
+    if profile is None:
+        raw_val: str | Path = DEFAULT_PROFILE
+    else:
+        raw_val = profile
+
+    is_path_obj = isinstance(raw_val, Path)
+    raw_str = str(raw_val)
+    stripped = raw_str.strip()
+    if not stripped:
+        supported = "、".join(BUILTIN_PROFILES)
+        return ResolvedProfile(
+            raw=raw_str,
+            name=raw_str,
+            path=None,
+            is_builtin=False,
+            artifact_name=None,
+            sha256=None,
+            error=f"profile 名称或路径不能为空（内置仅支持：{supported}）",
+        )
+
+    if (not is_path_obj) and stripped in BUILTIN_PROFILES:
+        builtin_file = profile_path(stripped).expanduser().resolve()
+        if not builtin_file.is_file():
+            return ResolvedProfile(
+                raw=raw_str,
+                name=stripped,
+                path=builtin_file,
+                is_builtin=True,
+                artifact_name=None,
+                sha256=None,
+                error=f"内置 profile 文件缺失：{builtin_file}",
+            )
+        try:
+            sha256 = hashlib.sha256(builtin_file.read_bytes()).hexdigest()
+        except OSError as exc:
+            return ResolvedProfile(
+                raw=raw_str,
+                name=stripped,
+                path=builtin_file,
+                is_builtin=True,
+                artifact_name=None,
+                sha256=None,
+                error=f"读取内置 profile「{stripped}」失败：{exc}",
+            )
+        return ResolvedProfile(
+            raw=raw_str,
+            name=stripped,
+            path=builtin_file,
+            is_builtin=True,
+            artifact_name=f"profile_{stripped}.yaml",
+            sha256=sha256,
+            error=None,
+        )
+
+    candidate = raw_val.expanduser() if is_path_obj else Path(stripped).expanduser()
+    if candidate.is_file():
+        resolved = candidate.resolve()
+        try:
+            sha256 = hashlib.sha256(resolved.read_bytes()).hexdigest()
+        except OSError as exc:
+            return ResolvedProfile(
+                raw=raw_str,
+                name=str(resolved),
+                path=resolved,
+                is_builtin=False,
+                artifact_name=None,
+                sha256=None,
+                error=f"读取 profile 文件失败（{resolved}）：{exc}",
+            )
+        stem = _safe_artifact_stem(resolved)
+        return ResolvedProfile(
+            raw=raw_str,
+            name=str(resolved),
+            path=resolved,
+            is_builtin=False,
+            artifact_name=f"profile_{stem}.yaml",
+            sha256=sha256,
+            error=None,
+        )
+
+    looks_like_path = (
+        is_path_obj
+        or "/" in stripped
+        or "\\" in stripped
+        or stripped.startswith(".")
+        or stripped.lower().endswith((".yaml", ".yml"))
+    )
+    if candidate.exists():
+        resolved_dir = candidate.resolve()
+        return ResolvedProfile(
+            raw=raw_str,
+            name=str(resolved_dir),
+            path=resolved_dir,
+            is_builtin=False,
+            artifact_name=None,
+            sha256=None,
+            error=f"profile 路径不是普通文件：{resolved_dir}",
+        )
+    if looks_like_path:
+        resolved_missing = candidate.resolve()
+        return ResolvedProfile(
+            raw=raw_str,
+            name=str(resolved_missing),
+            path=resolved_missing,
+            is_builtin=False,
+            artifact_name=None,
+            sha256=None,
+            error=f"profile 文件不存在：{resolved_missing}",
+        )
+
+    supported = "、".join(BUILTIN_PROFILES)
+    return ResolvedProfile(
+        raw=raw_str,
+        name=stripped,
+        path=None,
+        is_builtin=False,
+        artifact_name=None,
+        sha256=None,
+        error=f"未知的内置 profile「{stripped}」（内置仅支持：{supported}），且未找到对应 YAML 文件",
+    )
+
+
 def _is_number(val: Any) -> bool:
     return isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(val)
 
@@ -170,7 +321,7 @@ def _build_profile_source(
 
 
 def _load_profile(
-    custom_path: Path | None,
+    custom_path: Path | ResolvedProfile | None,
 ) -> tuple[dict[str, Any] | None, dict[str, Any], list[str]]:
     """读取并校验降额 profile，返回 (profile_dict, profile_meta, errors)。"""
     meta: dict[str, Any] = {
@@ -180,13 +331,24 @@ def _load_profile(
         "boundary": None,
         "reference": None,
     }
+    if isinstance(custom_path, ResolvedProfile):
+        meta["name"] = custom_path.name
+        meta["path"] = str(custom_path.path) if custom_path.path is not None else None
+        meta["sha256"] = custom_path.sha256
+        if custom_path.error is not None or custom_path.path is None:
+            err = custom_path.error or f"无效的 profile：{custom_path.raw}"
+            return None, meta, [f"[L3] {err}"]
+        target_path: Path | None = custom_path.path
+    else:
+        target_path = custom_path
+
     try:
-        if custom_path is None:
+        if target_path is None:
             res = _builtin_profile_resource(DEFAULT_PROFILE)
             raw_bytes = res.read_bytes()
             meta["path"] = str(res.resolve()) if isinstance(res, Path) else str(res)
         else:
-            resolved = Path(custom_path).expanduser().resolve()
+            resolved = Path(target_path).expanduser().resolve()
             meta["path"] = str(resolved)
             raw_bytes = resolved.read_bytes()
     except Exception as exc:
@@ -734,7 +896,7 @@ def run(
     enet_text: str | None,
     spec_path: Path | None,
     l2_result: L2Result,
-    profile_path: Path | None = None,
+    profile_path: Path | ResolvedProfile | None = None,
 ) -> L3Result:
     """执行 L3 降额判定并返回 L3Result。"""
     rows: list[dict[str, Any]] = []

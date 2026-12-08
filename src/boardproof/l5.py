@@ -275,7 +275,7 @@ def run(
     pcb_geometry: list | None,
     spec_path: Path | None,
     geometry_errors: list[str] | None = None,
-    profile_path: Path | None = None,
+    profile_path: Path | l3.ResolvedProfile | None = None,
 ) -> L5Result:
     """执行 L5 走线 I²R 直流物理估算，返回 L5Result（PASS / WARN / ERROR，不产出 FAIL）。"""
     errors: list[str] = []
@@ -291,16 +291,24 @@ def run(
     profile_parsed: dict[str, Any] | None = None
 
     # 1. 解析 profile
-    try:
-        resolved_profile_path = (
-            Path(profile_path).expanduser().resolve()
-            if profile_path is not None
-            else Path(l3.profile_path("desktop")).expanduser().resolve()
-        )
-    except Exception as exc:
-        errors.append(f"[L5] 无法定位默认 profile：{exc}")
+    profile_resolve_err: str | None = None
+    if isinstance(profile_path, l3.ResolvedProfile):
+        resolved_profile_path = profile_path.path
+        profile_sha256 = profile_path.sha256
+        if profile_path.error is not None or resolved_profile_path is None:
+            profile_resolve_err = profile_path.error or f"无效的 profile：{profile_path.raw}"
+            errors.append(f"[L5] {profile_resolve_err}")
+    else:
+        try:
+            resolved_profile_path = (
+                Path(profile_path).expanduser().resolve()
+                if profile_path is not None
+                else Path(l3.profile_path(l3.DEFAULT_PROFILE)).expanduser().resolve()
+            )
+        except Exception as exc:
+            errors.append(f"[L5] 无法定位默认 profile：{exc}")
 
-    if resolved_profile_path is not None:
+    if profile_resolve_err is None and resolved_profile_path is not None:
         profile_doc, profile_sha256, prof_load_err = _load_yaml_dict(
             resolved_profile_path, "profile"
         )

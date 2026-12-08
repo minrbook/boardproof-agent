@@ -53,12 +53,20 @@ class L4Result:
 
 
 @dataclass(frozen=True)
+class _StrictThresholds:
+    min_clearance_mm: float
+    min_creepage_mm: float
+    source: str
+
+
+@dataclass(frozen=True)
 class _PairRule:
     group_a: str
     group_b: str
     min_clearance_mm: float
     min_creepage_mm: float
     source: str
+    strict: _StrictThresholds | None = None
 
 
 @dataclass(frozen=True)
@@ -250,6 +258,44 @@ def _load_spec(
                 errors.append(f"[L4] l4.pairs[{idx}] 缺少非空字符串阈值出处 source")
                 pair_ok = False
 
+            strict_thresholds: _StrictThresholds | None = None
+            if "strict" in item:
+                raw_strict = item["strict"]
+                if not isinstance(raw_strict, dict):
+                    errors.append(f"[L4] l4.pairs[{idx}].strict 必须为映射对象")
+                    pair_ok = False
+                else:
+                    s_ok = True
+                    s_clr = raw_strict.get("min_clearance_mm")
+                    if not _is_positive_finite(s_clr):
+                        errors.append(
+                            f"[L4] l4.pairs[{idx}].strict 缺少有效的正有限数 min_clearance_mm"
+                        )
+                        s_ok = False
+
+                    s_crp = raw_strict.get("min_creepage_mm")
+                    if not _is_positive_finite(s_crp):
+                        errors.append(
+                            f"[L4] l4.pairs[{idx}].strict 缺少有效的正有限数 min_creepage_mm"
+                        )
+                        s_ok = False
+
+                    s_src = raw_strict.get("source")
+                    if not isinstance(s_src, str) or not s_src.strip():
+                        errors.append(
+                            f"[L4] l4.pairs[{idx}].strict 缺少非空字符串阈值出处 source"
+                        )
+                        s_ok = False
+
+                    if s_ok:
+                        strict_thresholds = _StrictThresholds(
+                            min_clearance_mm=float(s_clr),
+                            min_creepage_mm=float(s_crp),
+                            source=str(s_src).strip(),
+                        )
+                    else:
+                        pair_ok = False
+
             if pair_ok:
                 pair_rules.append(
                     _PairRule(
@@ -258,6 +304,7 @@ def _load_spec(
                         min_clearance_mm=float(min_clr),
                         min_creepage_mm=float(min_crp),
                         source=str(source).strip(),
+                        strict=strict_thresholds,
                     )
                 )
 
@@ -807,6 +854,8 @@ def run(
     pcb_geometry: list | None,
     spec_path: Path | None,
     geometry_errors: list[str] | None = None,
+    *,
+    strict: bool = False,
 ) -> L4Result:
     """执行 L4 电气间隙 / 沿面爬电几何量测与 spec 阈值判定。"""
     spec, spec_path_str, spec_sha256, spec_errors = _load_spec(spec_path)
@@ -1179,6 +1228,22 @@ def run(
     has_no_same_layer = False
 
     for rule in spec.pairs:
+        strict_fallback = False
+        if strict:
+            if rule.strict is not None:
+                req_clearance = rule.strict.min_clearance_mm
+                req_creepage = rule.strict.min_creepage_mm
+                req_source = rule.strict.source
+            else:
+                req_clearance = rule.min_clearance_mm
+                req_creepage = rule.min_creepage_mm
+                req_source = rule.source
+                strict_fallback = True
+        else:
+            req_clearance = rule.min_clearance_mm
+            req_creepage = rule.min_creepage_mm
+            req_source = rule.source
+
         matched: list[tuple[dict[str, Any], float, float | None]] = []
         for row, (clr_raw, crp_raw) in zip(net_pairs, raw_metrics):
             ga = row["group_a"]
@@ -1190,13 +1255,16 @@ def run(
 
         if not matched:
             has_no_same_layer = True
+            no_copper_note = "该组对两侧在同层无共面铜皮，按无同层铜满足处理"
+            if strict_fallback:
+                no_copper_note = f"{no_copper_note}；严格门限未给，沿用基础门限"
             pair_summaries.append(
                 {
                     "group_a": rule.group_a,
                     "group_b": rule.group_b,
-                    "min_clearance_mm": rule.min_clearance_mm,
-                    "min_creepage_mm": rule.min_creepage_mm,
-                    "source": rule.source,
+                    "min_clearance_mm": req_clearance,
+                    "min_creepage_mm": req_creepage,
+                    "source": req_source,
                     "measured_min_clearance_mm": None,
                     "clearance_worst": None,
                     "measured_min_creepage_mm": None,
@@ -1204,7 +1272,7 @@ def run(
                     "all_isolated": False,
                     "no_same_layer_copper": True,
                     "status": "PASS",
-                    "note": "该组对两侧在同层无共面铜皮，按无同层铜满足处理",
+                    "note": no_copper_note,
                 }
             )
             continue
@@ -1223,12 +1291,12 @@ def run(
             all_isolated = True
 
         pair_failed = False
-        if worst_clr_val + _COMPARE_TOL_MM < rule.min_clearance_mm:
+        if worst_clr_val + _COMPARE_TOL_MM < req_clearance:
             pair_failed = True
             p1, p2 = worst_clr_row["clearance_points"]
             fail_reasons.append(
                 f"[L4] 组 {rule.group_a}–{rule.group_b} 电气间隙 "
-                f"{worst_clr_val:.3f} mm 低于 spec 要求 {rule.min_clearance_mm:.3f} mm"
+                f"{worst_clr_val:.3f} mm 低于 spec 要求 {req_clearance:.3f} mm"
                 f"（网络 {worst_clr_row['net_a']}–{worst_clr_row['net_b']}，"
                 f"{format_layer(worst_clr_row['layer'])}，"
                 f"坐标 ({p1[0]:.4f},{p1[1]:.4f})->({p2[0]:.4f},{p2[1]:.4f})）"
@@ -1237,7 +1305,7 @@ def run(
         if (
             worst_crp_val is not None
             and worst_crp_row is not None
-            and worst_crp_val + _COMPARE_TOL_MM < rule.min_creepage_mm
+            and worst_crp_val + _COMPARE_TOL_MM < req_creepage
         ):
             pair_failed = True
             path = worst_crp_row["creepage_path"]
@@ -1245,23 +1313,28 @@ def run(
             q2 = path[-1]
             fail_reasons.append(
                 f"[L4] 组 {rule.group_a}–{rule.group_b} 沿面爬电 "
-                f"{worst_crp_val:.3f} mm 低于 spec 要求 {rule.min_creepage_mm:.3f} mm"
+                f"{worst_crp_val:.3f} mm 低于 spec 要求 {req_creepage:.3f} mm"
                 f"（网络 {worst_crp_row['net_a']}–{worst_crp_row['net_b']}，"
                 f"{format_layer(worst_crp_row['layer'])}，"
                 f"坐标 ({q1[0]:.4f},{q1[1]:.4f})->({q2[0]:.4f},{q2[1]:.4f})）"
             )
 
-        pair_note = ""
+        note_parts: list[str] = []
         if all_isolated:
-            pair_note = "该组对两侧沿板面完全不连通（被有效挖槽隔断），沿面爬电视为满足"
+            note_parts.append(
+                "该组对两侧沿板面完全不连通（被有效挖槽隔断），沿面爬电视为满足"
+            )
+        if strict_fallback:
+            note_parts.append("严格门限未给，沿用基础门限")
+        pair_note = "；".join(note_parts)
 
         pair_summaries.append(
             {
                 "group_a": rule.group_a,
                 "group_b": rule.group_b,
-                "min_clearance_mm": rule.min_clearance_mm,
-                "min_creepage_mm": rule.min_creepage_mm,
-                "source": rule.source,
+                "min_clearance_mm": req_clearance,
+                "min_creepage_mm": req_creepage,
+                "source": req_source,
                 "measured_min_clearance_mm": worst_clr_row["clearance_mm"],
                 "clearance_worst": {
                     "pcb": worst_clr_row["pcb"],
