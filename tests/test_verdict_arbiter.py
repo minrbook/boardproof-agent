@@ -72,6 +72,14 @@ def test_required_self_test_without_result_is_unverified():
     assert decision.verdict is Verdict.UNVERIFIED_CHECKER
 
 
+@pytest.mark.parametrize(
+    "threshold, result", [(float("nan"), 1.0), (0.8, float("nan")), (0.8, float("inf")), (-0.1, 1.0)]
+)
+def test_invalid_mutation_rate_or_threshold_is_unverified(threshold, result):
+    decision = arbitrate(Evidence(min_kill_rate=threshold, kill_rate=result, l1_passed=True))
+    assert decision.verdict is Verdict.UNVERIFIED_CHECKER
+
+
 def test_unverified_checker_keeps_blockers_visible():
     decision = arbitrate(
         Evidence(min_kill_rate=1.0, kill_rate=0.4, blockers=["DRC 报错 1"], l1_passed=True)

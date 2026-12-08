@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>BoardProof 板证｜AI 画完的板，凭什么签字投板？</title>
+    <meta name="description" content="真实嘉立创 EDA 工程的打样前验证。规则检查通过、电流超限、受控换件和同规格复验。">
+    <link rel="icon" href="data:,">
+    <style>
+      :root {
+        color-scheme: dark;
+        font: 17px/1.65 system-ui, "Microsoft YaHei", sans-serif;
+        background: #09111d;
+        color: #eef5ff;
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; }
+      main { width: min(100% - 2rem, 58rem); margin: 3rem auto; }
+      h1 { font-size: clamp(1.7rem, 5vw, 2.6rem); line-height: 1.22; margin: .35rem 0 1.4rem; }
+      p { max-width: 48rem; }
+      a, .brand { color: #83efd0; }
+      .brand { margin: 0; font-weight: 650; }
+      video { display: block; width: 100%; border: 1px solid #2a4558; border-radius: .5rem; background: #09111d; }
+      .topic { color: #b4c8d8; }
+      @media (max-width: 600px) { main { margin-block: 1.75rem; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="brand">BoardProof 板证</p>
+      <h1>AI 画完的板，凭什么签字投板？</h1>
+      <video controls playsinline preload="metadata" poster="poster.jpg" aria-label="BoardProof 参赛演示，片长 3 分 57 秒">
+        <source src="boardproof.mp4" type="video/mp4">
+        <a href="boardproof.mp4">下载演示视频</a>
+      </video>
+      <p>一块嘉立创 EDA 样板的 ERC 和 DRC 均通过，指示灯的仿真电流却接近上限的二十二倍。Agent 按批准范围在副本换件，BoardProof 重新读取工程并用同一规格复验。电流回到目标范围，证书保留结温待签核项。</p>
+      <p>五个可运行案例从公开仓库获取。 <a href="https://github.com/minrbook/boardproof-agent#测试案例">源码与复现入口</a> · <a href="https://github.com/minrbook/boardproof-agent/blob/main/docs/参赛录屏脚本.md">演示文字稿</a></p>
+      <p class="topic">#嘉立创EDA AI生态热身赛</p>
+    </main>
+  </body>
+</html>

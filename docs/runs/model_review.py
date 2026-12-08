@@ -14,9 +14,18 @@ from boardproof import l2, l7, llm
 ROOT = Path(__file__).resolve().parents[2]
 CASES = {"case1": "case1_pwr_led", "case3": "case3_relay_isolation"}
 VERDICTS = ("matched", "sign_flipped", "mismatched", "unanswered")
+ARCHIVE_RUNS = {
+    "case1": ("case1", "gemini/case1", "grok/case1", "doubao/case1", "bailian/case1", "minimax/case1"),
+    "case3": (
+        "case3", "gemini/case3", "grok/case3", "doubao/case3", "bailian/case3",
+        "bailian/case3-deepseek-retry", "minimax/case3",
+    ),
+}
 
 
-def review_saved(case: str, ledger_path: Path | None, reply_path: Path | None, model: str | None) -> int:
+def review_saved(
+    case: str, ledger_path: Path | None, reply_path: Path | None, model: str | None, *, quiet: bool = False
+) -> int:
     stem = CASES[case]
     netlist = (ROOT / "examples" / "netlists" / f"{stem}.enet").read_text(encoding="utf-8")
     spec = (ROOT / "cases" / stem / "acceptance_spec.yaml").read_text(encoding="utf-8")
@@ -75,13 +84,49 @@ def review_saved(case: str, ledger_path: Path | None, reply_path: Path | None, m
                 if actual["id"] != original["id"] or actual["answers"] != original["answers"]:
                     raise ValueError(f"{case} 第 {actual['id']} 题的复算结果与台账不一致")
 
-        sys.stdout.write(l7.render_markdown(result))
+        if not quiet:
+            sys.stdout.write(l7.render_markdown(result))
         return 1 if result.status == "ERROR" else 0
+
+
+def review_archives() -> int:
+    """Re-score the ten published two-case records using the checked-out code."""
+    rows: dict[str, dict[str, dict[str, int]]] = {}
+    for case, runs in ARCHIVE_RUNS.items():
+        rows[case] = {}
+        for run in runs:
+            path = ROOT / "docs" / "runs" / run / "l7_ledger.json"
+            if review_saved(case, path, None, None, quiet=True) != 0:
+                raise ValueError(f"{path} 复算失败")
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            for row in saved["models"]:
+                if row["status"] == "FAILED":
+                    continue
+                label = row["model"]
+                if label in rows[case]:
+                    raise ValueError(f"{case} 存在重复的模型台账：{label}")
+                rows[case][label] = {field: row[field] for field in VERDICTS}
+
+    if len(rows["case1"]) != 10 or rows["case1"].keys() != rows["case3"].keys():
+        raise ValueError("案例 1 和案例 3 应各有十家相同的厂商记录")
+    print("| Model | Case 1 | Case 3 | Matched | Reversed | Mismatched | Unanswered |")
+    print("| --- | ---: | ---: | ---: | ---: | ---: | ---: |")
+    totals = {field: 0 for field in VERDICTS}
+    for label, left in sorted(rows["case1"].items()):
+        right = rows["case3"][label]
+        sums = {field: left[field] + right[field] for field in VERDICTS}
+        columns = " | ".join(str(sums[field]) for field in VERDICTS)
+        print(f"| `{label}` | {left['matched']}/15 | {right['matched']}/15 | {columns} |")
+        for field in VERDICTS:
+            totals[field] += sums[field]
+    columns = " | ".join(str(totals[field]) for field in VERDICTS)
+    print(f"| Total | | | {columns} |")
+    return 0
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("case", choices=CASES)
+    parser.add_argument("case", choices=(*CASES, "all"))
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--ledger", type=Path, help="离线复核已有模型台账")
     source.add_argument("--reply", type=Path, help="评分一个 UTF-8 模型原始回复文件")
@@ -89,7 +134,11 @@ def main() -> int:
     args = parser.parse_args()
     if (args.reply is None) != (args.model is None):
         parser.error("--reply 和 --model 必须一起指定")
+    if args.case == "all" and (args.ledger is not None or args.reply is not None):
+        parser.error("all 复算已公开的十家台账，请省略 --ledger 和 --reply")
     try:
+        if args.case == "all":
+            return review_archives()
         return review_saved(args.case, args.ledger, args.reply, args.model)
     except (OSError, ValueError, KeyError) as exc:
         parser.exit(2, f"模型台账复核失败：{exc}\n")

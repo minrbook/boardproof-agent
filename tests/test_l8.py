@@ -340,6 +340,28 @@ def test_verify_pack_detects_tamper_missing_unlisted_and_manifest_error(
     assert capsys.readouterr().out.strip().startswith("MANIFEST_ERROR ")
 
 
+def test_verify_pack_requires_core_documents(tmp_path: Path):
+    manifest = {
+        "manifest_version": l8.MANIFEST_VERSION,
+        "algorithm": l8.MANIFEST_ALGORITHM,
+        "files": [],
+    }
+    (tmp_path / l8.MANIFEST_FILENAME).write_text(json.dumps(manifest), encoding="utf-8")
+    issues = l8.verify_pack(tmp_path)
+    assert len(issues) == 1
+    assert issues[0].startswith("MANIFEST_ERROR ")
+    assert l8.PACK_FILENAME in issues[0]
+
+
+def test_bundle_fails_before_publish_if_written_files_fail_verification(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(l8, "verify_pack", lambda _: [f"MISSING {l8.PACK_FILENAME}"])
+
+    with pytest.raises(l8.EvidenceBuildError, match=l8.PACK_FILENAME):
+        l8.write_bundle(tmp_path, "unpublished", _make_sample_pack(), _sample_artifacts())
+
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_certificates_md_and_html_consistency_and_self_contained(tmp_path: Path):
     special_reason = '[L1] 阻断 <R1 & "U1"> 异常'
     pack = _make_sample_pack(

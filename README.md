@@ -2,15 +2,22 @@
 
 [![CI](https://github.com/minrbook/boardproof-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/minrbook/boardproof-agent/actions/workflows/ci.yml)
 
-BoardProof 读取嘉立创EDA专业版工程，按项目的验收规格做打样前复核，输出放行结论和可复核的证据包。
+**AI 画完了板，工程师凭什么签字投板？**
+
+BoardProof 从嘉立创 EDA 工程采集网表、BOM 和 PCB，按项目的验收规格核对工况。每个结论都能追到具体器件、检查规则和原始数据。改板后用同一份规格复验，给下一位接手的人留下一份能重跑的证据。
 
 嘉立创EDA「AI驱动硬件开发工具生态热身赛」参赛项目，AI Agent 赛道。
 
 #嘉立创EDA AI生态热身赛
 
+[观看 3 分 57 秒演示](https://minrbook.github.io/boardproof-agent/demo/) · [从案例重跑](#测试案例)
+
 ## 解决什么问题
 
-BoardProof 为准备打样的硬件开发者补查 ERC/DRC 覆盖之外的电气问题。第三方 Link to Video 首版实板出现无视频输出的故障，项目在其公开修复前后版本上复算了故障连接。自有嘉立创 EDA 案例则展示规则检查通过时如何发现 LED 过流，以及 Agent 如何完成单器件换料和整板复验。[外部故障复算](cases/case5_linktovideo_rework/README.md) · [完整 Agent 案例](cases/case4_drc_clean_overcurrent/README.md)
+规则检查通过后，打样负责人还要判断电路在给定工况下是否达标、改动有没有引入新问题，以及哪些事项还需要签核。
+
+- **在投板前发现过流。** 案例 4 的 ERC 和 DRC 均通过，LED 的仿真电流却约为 **34.07 mA**，高于 **1.56 mA** 的验收上限。Agent 定位到 R1，经批准在副本换料。同规格复验约为 **1.30 mA**，证书仍将 D1 结温保留给人工确认。 [完整修复复验](cases/case4_drc_clean_overcurrent/README.md)
+- **把判断追到实际投板版本。** 案例 5 对照 Link to Video 制造网表和公开修复文件，用同一组直流探针验证两处连接差异。只对比修复提交及其直接父版，会漏掉制造批次的一处接线缺陷。 [制造网表与修复复算](cases/case5_linktovideo_rework/README.md)
 
 ## 当前状态
 
@@ -61,7 +68,7 @@ boardproof verify-pack <证据包目录>   # 校验证据包是否被改动
 | L5 | 走线直流 I²R 估算（仅预警） |
 | L6 | 在内存中注入故障，击杀率不达标则拒发 `VERIFIED` |
 | L7 | 比较模型预测和 L2 仿真工作点，记录待人工确认项 |
-| L8 | 带 SHA-256 清单的证据包与证书 |
+| L8 | 带 SHA-256 清单的证据包与证书，写入后通过完整性校验才发布 |
 
 各层判定规则、命令参数和证据包字段见 [详细参考](docs/reference.md)。
 
@@ -100,8 +107,8 @@ boardproof review --netlist examples/netlists/case3_relay_isolation.enet \
 
 | 顺序 | 案例 | 可核验的工程结果 |
 | --- | --- | --- |
-| 1 | [案例 5 · 第三方 Link to Video 实板故障](cases/case5_linktovideo_rework/README.md) | 核对制造批次 IPC 网表和三个 PCB 历史版本。相同的 L2 探针把 Q1 短接从 `FAIL` 复算为修复后的 `PASS`，并识别只有制造批次额外存在的 C1 连接问题。 |
-| 2 | [案例 4 · ERC/DRC 通过的过流板](cases/case4_drc_clean_overcurrent/README.md) | 真实 Agent 诊断、批准换料、整工程复验，D1 从约 34.07 mA 降至 1.30 mA，两份证据包均可校验。 |
+| 1 | [案例 4 · ERC/DRC 通过的过流板](cases/case4_drc_clean_overcurrent/README.md) | Agent 诊断后经批准换料。整工程复验中，D1 仿真电流从约 34.07 mA 降至 1.30 mA，两份证据包均可校验。 |
+| 2 | [案例 5 · Link to Video 制造网表与修复复算](cases/case5_linktovideo_rework/README.md) | 同一组 L2 直流探针检查制造批次、修复前源码和修复版，复算 Q1 发射极短接，并识别制造批次中 C1 的连接差异。 |
 | 3 | [案例 3 · 继电器隔离与工况变化](cases/case3_relay_isolation/README.md) | 隔离门限变化导致裁决变化，另有走线载流预警和人工 ECO。 |
 | 4 | [案例 2 · 多项缺陷与失败闭合](cases/case2_pwr_led_defect/README.md) | 展示电压越限、耐压、PCB DRC、BOM 和工程加载异常。 |
 | 5 | [案例 1 · 电源健康基线](cases/case1_pwr_led/README.md) | 验证正常工作点与缺少结温数据时的灰区处理。 |

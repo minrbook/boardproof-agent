@@ -79,12 +79,12 @@ def arbitrate(evidence: Evidence) -> Decision:
 
     blockers = _blockers(evidence)
     if evidence.min_kill_rate is not None and (
-        evidence.kill_rate is None or evidence.kill_rate < evidence.min_kill_rate
+        evidence.kill_rate is None
+        or not 0.0 <= evidence.min_kill_rate <= evidence.kill_rate <= 1.0
     ):
-        # 自证未产出结果（None）按未达标处理；硬伤一并列出，不隐瞒。
         summary = (
             f"[UNVERIFIED_CHECKER] 变异击杀率 {evidence.kill_rate}"
-            f" < 要求 {evidence.min_kill_rate}"
+            f" 未满足要求 {evidence.min_kill_rate}（有效范围为 0 至 1）"
         )
         return Decision(
             Verdict.UNVERIFIED_CHECKER,

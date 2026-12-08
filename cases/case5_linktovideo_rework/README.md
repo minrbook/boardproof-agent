@@ -1,6 +1,6 @@
-# 案例 5｜Link to Video 首版实板故障复算
+# 案例 5｜Link to Video 制造网表与修复复算
 
-Link to Video 是 Mark Dymek 开源的 NES-001 电源与复合视频替换板，硬件许可为 CERN-OHL-S-2.0。原作者记录首版实板有正常的 5 V 供电，但没有复合视频输出。Q1 发射极被绑在 +5 V 网络上。仓库保留了 2026-07-16 的 PCBWay 制造网表、问题修复提交和针对旧板的返修说明。[OSHWA US002842](https://certification.oshwa.org/us002842.html) · [上游故障与返修记录](https://github.com/danielboston38/linktovideo#q1-emitter-rework-v1-boards) · [修复提交](https://github.com/danielboston38/linktovideo/commit/185a5bbf74819cdd13ca8c086fb1af1fb74eacd9)
+Link to Video 是 Mark Dymek 开源的 NES-001 电源与复合视频替换板，硬件许可为 CERN-OHL-S-2.0。V1 的 5 V 供电正常，复合视频链路失效。制造网表显示 Q1 发射极直连 +5 V。本案例用 2026-07-16 的 PCBWay 制造网表和公开修复文件，复核两处直流连接。 [OSHWA US002842](https://certification.oshwa.org/us002842.html) · [V1 故障与返修](https://github.com/danielboston38/linktovideo#q1-emitter-rework-v1-boards) · [修复提交](https://github.com/danielboston38/linktovideo/commit/185a5bbf74819cdd13ca8c086fb1af1fb74eacd9)
 
 ## 从三个历史版本复算
 
@@ -24,4 +24,4 @@ python cases/case5_linktovideo_rework/replay.py evidence_out/linktovideo-replay
 
 输出包括 `comparison.json`、每个探针的验收 YAML、由上游焊盘网络派生的 `.enet`，以及 BoardProof 输出的 SPICE 元件片段。可以从结果逐项追溯到上游提交、焊盘、器件阻值和检查范围。[已复算的 JSON](复算摘要.json)
 
-表中电压是**低压虚拟探针的仿真读数**，用于复核故障支路的直流连接。上游实板故障依据来自原作者，修复后的 `PASS` 特指这两项 L2 断言。完整的视频链路、整板 ERC/DRC 和修复后的实物测试还需各自的证据。用于展示完整嘉立创 EDA 工程和 Agent 修复复验时，见[案例 4](../case4_drc_clean_overcurrent/README.md)。
+表中电压为低压虚拟探针的仿真读数，`PASS` 表示对应的直流连接满足 L2 断言。整板放行还需要完整的视频链路测试、整板 ERC/DRC 和修复后的台架验证。 [完整嘉立创 EDA 工程复验](../case4_drc_clean_overcurrent/README.md)

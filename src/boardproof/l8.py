@@ -1676,6 +1676,10 @@ def write_bundle(
             encoding="utf-8",
         )
 
+        issues = verify_pack(tmp_dir)
+        if issues:
+            raise EvidenceBuildError("证据包写入后校验失败：" + "；".join(issues))
+
         os.replace(tmp_dir, final_dir)
         tmp_dir = None
         return (final_dir / PACK_FILENAME).resolve()
@@ -1758,6 +1762,10 @@ def verify_pack(pack_dir: Path) -> list[str]:
         seen_paths.add(rel_path)
         parsed_entries.append((rel_path, expected_bytes, expected_sha.lower()))
 
+    missing_core = {PACK_FILENAME, CERT_MD_FILENAME, CERT_HTML_FILENAME} - seen_paths
+    if missing_core:
+        return [f"MANIFEST_ERROR 清单缺少证据包核心文件：{', '.join(sorted(missing_core))}"]
+
     issues: list[str] = []
     resolved_root = root.resolve()
 
@@ -1765,12 +1773,12 @@ def verify_pack(pack_dir: Path) -> list[str]:
         parsed_entries, key=lambda item: item[0]
     ):
         target = root / PurePosixPath(rel_path)
-        if target.is_symlink():
-            try:
-                target.resolve().relative_to(resolved_root)
-            except ValueError:
-                issues.append(f"HASH_MISMATCH {rel_path}")
-                continue
+        try:
+            target = target.resolve()
+            target.relative_to(resolved_root)
+        except (OSError, RuntimeError, ValueError):
+            issues.append(f"HASH_MISMATCH {rel_path}")
+            continue
         if not target.exists() or not target.is_file():
             issues.append(f"MISSING {rel_path}")
             continue
