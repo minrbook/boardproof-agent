@@ -2,9 +2,9 @@
 
 [![CI](https://github.com/minrbook/boardproof-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/minrbook/boardproof-agent/actions/workflows/ci.yml)
 
-**AI 画完了板，工程师凭什么签字投板？**
+**让 AI 设计的板，值得信任。**
 
-BoardProof 从嘉立创 EDA 工程采集网表、BOM 和 PCB，按项目的验收规格核对工况。每个结论都能追到具体器件、检查规则和原始数据。改板后用同一份规格复验，给下一位接手的人留下一份能重跑的证据。
+BoardProof 在打样前发现规则检查之外的电气风险。它从嘉立创 EDA 工程读取网表、BOM 和 PCB，按项目规格定位到器件、工况和超限读数。改板后用同一份规格复验，把已解决的问题和待签核项交给工程师。结论可追到原始数据，证据包可独立校验。
 
 嘉立创EDA「AI驱动硬件开发工具生态热身赛」参赛项目，AI Agent 赛道。
 
@@ -16,7 +16,7 @@ BoardProof 从嘉立创 EDA 工程采集网表、BOM 和 PCB，按项目的验�
 
 规则检查通过后，打样负责人还要判断电路在给定工况下是否达标、改动有没有引入新问题，以及哪些事项还需要签核。
 
-- **在投板前发现过流。** 案例 4 的 ERC 和 DRC 均通过，LED 的仿真电流却约为 **34.07 mA**，高于 **1.56 mA** 的验收上限。Agent 定位到 R1，经批准在副本换料。同规格复验约为 **1.30 mA**，证书仍将 D1 结温保留给人工确认。 [完整修复复验](cases/case4_drc_clean_overcurrent/README.md)
+- **在投板前发现过流。** 案例 4 的 ERC 和 DRC 均通过，LED 的仿真电流却约为 **34.07 mA**，是 **1.56 mA** 验收上限的约 21.8 倍。Agent 定位到 R1，经批准在工程副本由 **33.2 Ω 换为 1 kΩ**。同规格复验约为 **1.30 mA**，证书仍将 D1 结温保留给人工确认。 [完整修复复验](cases/case4_drc_clean_overcurrent/README.md)
 - **把判断追到实际投板版本。** 案例 5 对照 Link to Video 制造网表和公开修复文件，用同一组直流探针验证两处连接差异。只对比修复提交及其直接父版，会漏掉制造批次的一处接线缺陷。 [制造网表与修复复算](cases/case5_linktovideo_rework/README.md)
 
 ## 当前状态
