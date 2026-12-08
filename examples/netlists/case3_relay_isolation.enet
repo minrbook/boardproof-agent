@@ -1,0 +1,503 @@
+{
+    "version": "2.0.0",
+    "projectId": "7e901d7828b93e29014e092676cf031a051767bef70d89c45323e51114d8ff05",
+    "components": {
+        "gge1": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "694ea33468241189",
+                "Footprint": "14af6d1f8ba71678",
+                "PCB Layer": "Default",
+                "Symbol": "5dcc443a475aa4bc",
+                "Designator": "J1",
+                "Channel ID": "$1I1",
+                "Group ID": "",
+                "Reuse Block": "",
+                "Description": "插针结构:1x2P;间距:2.54mm;行距:-;圆针/方针:方针;安装方式:直插;排数:单排;总PIN位数:2P;额定电流:3A;额定电压:250V;配合针长度:6.1mm;塑高:2.5mm;端接针长度:3mm;触头材质:黄铜;触头镀层:金;工作温度:-40℃~+105℃;颜色:黑色;",
+                "Name": "={Manufacturer Part}",
+                "Color": "黑色",
+                "Operating Temperature": "-40℃~+105℃",
+                "Contact Plating": "金",
+                "Contact Material": "黄铜",
+                "Length of End Connection Pin": "3mm",
+                "Insulation Height": "2.5mm",
+                "Length of Mating Pin": "6.1mm",
+                "Voltage Rating (Max)": "250V",
+                "Current Rating": "3A",
+                "Number of Pins": "2P",
+                "Number of Rows": "单排",
+                "Mounting Type": "直插",
+                "Circluar Pins/Square Pins": "方针",
+                "Row Spacing": "-",
+                "Pitch": "2.54mm",
+                "Pin Structure": "1x2P",
+                "3D Model Transform": "200,100,0,0,0,0,0,0,-118.11",
+                "3D Model Title": "HDR2.54-M-LI-1X2P",
+                "3D Model": "e35305ec3aa84b66b849f914b715e73f",
+                "Supplier": "LCSC",
+                "Datasheet": "https://item.szlcsc.com/datasheet/PZ254V-11-02P/502957.html",
+                "JLCPCB Part Class": "Extended Part",
+                "Supplier Footprint": "插件,P=2.54mm",
+                "Manufacturer Part": "PZ254V-11-02P",
+                "Manufacturer": "XFCN(兴飞)",
+                "Supplier Part": "C492401",
+                "LCSC Part Name": "1x2P 间距:2.54mm 方针 直插",
+                "Unique ID": "gge1",
+                "DeviceName": "PZ254V-11-02P",
+                "FootprintName": "HDR-TH_2P-P2.54-V-M"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "5V",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge2": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "570f6554a030f70f",
+                "Footprint": "7f6dda0667578abe",
+                "PCB Layer": "Default",
+                "Symbol": "07e956e8db250558",
+                "Designator": "D1",
+                "Channel ID": "$1I3",
+                "Group ID": "",
+                "Reuse Block": "",
+                "Description": "二极管配置:1个独立式;整流电流:150mA;直流反向耐压(Vr):100V;正向压降(Vf):1.25V@100mA;反向恢复时间(Trr):4ns;",
+                "Name": "={Manufacturer Part}",
+                "Operating Junction Temperature Range": "-",
+                "Reverse Recovery Time (trr)": "4ns",
+                "Reverse Leakage Current (Ir)": "5uA@75V",
+                "Non-Repetitive Peak Forward Surge Current": "2A",
+                "Voltage - Forward(Vf@If)": "1.25V@100mA",
+                "Voltage - DC Reverse(Vr)": "100V",
+                "Current - Rectified": "150mA",
+                "Pd - Power Dissipation": "500mW",
+                "Diode Configuration": "1个独立式",
+                "3D Model Transform": "151.575,66.929,0,0,0,0,0,0,0",
+                "3D Model Title": "SOD-123_L2.7-W1.6-LS3.7-RD-1",
+                "3D Model": "528459655f7d4601a76356f3191c812b",
+                "Supplier": "LCSC",
+                "Datasheet": "https://item.szlcsc.com/datasheet/1N4148W/3124189.html",
+                "JLCPCB Part Class": "Extended Part",
+                "Supplier Footprint": "SOD-123",
+                "Manufacturer Part": "1N4148W",
+                "Manufacturer": "YONGYUTAI(永裕泰)",
+                "Supplier Part": "C2892570",
+                "LCSC Part Name": "100V 150mA",
+                "Unique ID": "gge2",
+                "DeviceName": "1N4148W",
+                "FootprintName": "SOD-123_L2.7-W1.6-LS3.7-RD-1"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "K",
+                    "number": "1",
+                    "net": "5V",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "A",
+                    "number": "2",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge3": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "4c0f11e10897e051",
+                "Footprint": "6cafd1e2f82f9fdc",
+                "PCB Layer": "Default",
+                "Symbol": "ab0fb57f5207cb10",
+                "Designator": "K1",
+                "Channel ID": "$1I4",
+                "Group ID": "",
+                "Reuse Block": "",
+                "Description": "线圈电压:5V;触点形式:一组常开:1A(单刀单掷-常开);触点容量(电阻负载):10A@250VAC；10A@30VDC;最大切换电压:277V@AC；30V@DC;最大切换电流:10A;",
+                "Name": "={Manufacturer Part}",
+                "Height": "15.3mm",
+                "Width": "7mm",
+                "Length": "20.5mm",
+                "Operating Temperature": "-40℃~+85℃",
+                "Release Time": "10ms",
+                "Operate Time": "10ms",
+                "Contact Resistance": "100mΩ",
+                "Coil Resistance": "125Ω",
+                "Coil Type": "无极性-单线圈",
+                "Switching Current(Max)": "10A",
+                "Contact Material": "AgNi",
+                "Coil Rated Power": "200mW",
+                "Switching Voltage(Max)": "277V@AC；30V@DC",
+                "Contact Rating": "10A@250VAC；10A@30VDC",
+                "Number of Pins": "4",
+                "Contact Form": "一组常开:1A(单刀单掷-常开)",
+                "Coil Voltage": "5V",
+                "3D Model Transform": "807.085,275.59,0,0,0,0,0,0,-137.795",
+                "3D Model Title": "RELAY-TH_L20.5-W7.0-H15.0",
+                "3D Model": "a3d7f2ef632e4f78aefe48299097b270",
+                "Supplier": "LCSC",
+                "Datasheet": "https://item.szlcsc.com/datasheet/HF46F-G%252F5-HS1/176638.html",
+                "JLCPCB Part Class": "Extended Part",
+                "Supplier Footprint": "插件,20.5x7mm",
+                "Manufacturer Part": "HF46F-G/5-HS1",
+                "Manufacturer": "HF(宏发)",
+                "Supplier Part": "C165255",
+                "LCSC Part Name": "超小型中功率5V继电器 单刀单掷-常开",
+                "Unique ID": "gge3",
+                "DeviceName": "HF46F-G/5-HS1",
+                "FootprintName": "RELAYS-TH_HF46F-G-XX-HS1-XXX"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "5V",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "LOAD_B",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "3",
+                    "number": "3",
+                    "net": "LOAD_A",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                },
+                "6": {
+                    "name": "6",
+                    "number": "6",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "6"
+                    }
+                }
+            }
+        },
+        "gge4": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "94e4bf7f683608b2",
+                "Footprint": "3092ef0c326d8189",
+                "PCB Layer": "Default",
+                "Symbol": "fdd423114889f003",
+                "Designator": "R1",
+                "Channel ID": "$1I5",
+                "Group ID": "",
+                "Reuse Block": "",
+                "Description": "电阻类型:厚膜电阻;阻值:1kΩ;精度:±1%;功率:100mW;工作电压:75V;温度系数:±100ppm/℃;",
+                "Name": "={Value}",
+                "Operating Temperature": "-55℃~+155℃",
+                "Temperature Coefficient": "±100ppm/℃",
+                "Voltage-Supply(Max)": "75V",
+                "Power(Watts)": "100mW",
+                "Tolerance": "±1%",
+                "Value": "1kΩ",
+                "Type": "厚膜电阻",
+                "3D Model Transform": "31.8897,63.7794,0,90,0,0,0,0,0",
+                "3D Model Title": "R0603",
+                "3D Model": "fc143cca1e79419f9cd78b61e9279f08",
+                "Supplier": "LCSC",
+                "Datasheet": "https://item.szlcsc.com/datasheet/0603WAF1001T5E/21904.html",
+                "JLCPCB Part Class": "Basic Part",
+                "Supplier Footprint": "0603",
+                "Manufacturer Part": "0603WAF1001T5E",
+                "Manufacturer": "UNI-ROYAL(厚声)",
+                "Supplier Part": "C21190",
+                "LCSC Part Name": "1kΩ ±1% 100mW 厚膜电阻",
+                "Unique ID": "gge4",
+                "DeviceName": "0603WAF1001T5E",
+                "FootprintName": "R0603"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "5V",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "LED_A",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge5": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "10d6a60502db73bf",
+                "Footprint": "bf69f34c54c1d2c0",
+                "PCB Layer": "Default",
+                "Symbol": "dd1a0f5df3a714b1",
+                "Designator": "D2",
+                "Channel ID": "$1I6",
+                "Group ID": "",
+                "Reuse Block": "",
+                "Description": "灯头类型:1.6mmx0.8mm方形灯头;发光颜色:红色;正向压降(Vf):1.8V~2.4V;功率:40mW;正向电流:20mA;波长:615nm~630nm;二极管配置:独立二极管;透镜颜色:无色透明透镜;色温:-;发光强度:300mcd;发光角度:120°;载带方式:-;工作温度:-40℃~+85℃;",
+                "Name": "={Manufacturer Part}",
+                "Operating Temperature": "-40℃~+85℃",
+                "Mounting Style": "-",
+                "Viewing Angle": "120°",
+                "Luminous Intensity": "300mcd",
+                "Color Temperature": "-",
+                "Lens Color": "无色透明透镜",
+                "Diode Configuration": "独立二极管",
+                "Peak Wavelength": "645nm",
+                "Wavelength - Dominant": "615nm~630nm",
+                "Forward Current": "20mA",
+                "Power(Watts)": "40mW",
+                "Voltage - Forward(Vf)": "1.8V~2.4V",
+                "Illumination Color": "红色",
+                "Lamp Holder Type": "1.6mmx0.8mm方形灯头",
+                "3D Model Transform": "63.7794,31.496,0,0,0,0,-4.528,0,0",
+                "3D Model Title": "LED0603_L1.6-W0.8-H0.6",
+                "3D Model": "866a33bb88064d05820867a448e6f5fc",
+                "Supplier": "LCSC",
+                "Datasheet": "https://item.szlcsc.com/datasheet/KT-0603R/2659.html",
+                "JLCPCB Part Class": "Basic Part",
+                "Supplier Footprint": "0603",
+                "Manufacturer Part": "KT-0603R",
+                "Manufacturer": "KENTO",
+                "Supplier Part": "C2286",
+                "LCSC Part Name": "0603 红灯 高亮",
+                "Unique ID": "gge5",
+                "DeviceName": "KT-0603R",
+                "FootprintName": "LED-SMD_L1.6-W0.8-R-RD"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "A",
+                    "number": "1",
+                    "net": "LED_A",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "K",
+                    "number": "2",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge6": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "b9de2f1afe02a8a0",
+                "Footprint": "7a92d23a97124b5e",
+                "PCB Layer": "Default",
+                "Symbol": "2be29f60db06684b",
+                "Designator": "J2",
+                "Channel ID": "$1I7",
+                "Group ID": "",
+                "Reuse Block": "",
+                "Description": "结构:1x2P;间距:5mm;颜色:蓝色;安装类型:直插;排数:1;每排PIN数:2;额定电流:17A;额定电压:250V;线规 - AWG:14~22;线规 - 平方毫米:1.5;工作温度:-30℃~+120℃;",
+                "Name": "={Manufacturer Part}",
+                "Height Above Board": "10mm",
+                "Operating Temperature": "-30℃~+120℃",
+                "Wire Gauge - mm2": "1.5",
+                "Wire Gauge - AWG": "14~22",
+                "Voltage Rating (Max)": "250V",
+                "Current Rating": "17A",
+                "Screw Specification": "M2.5",
+                "Number of PINs Per Row": "2",
+                "Number of Rows": "1",
+                "Number of Pins": "2P",
+                "Mounting Type": "直插",
+                "Color": "蓝色",
+                "Pitch": "5mm",
+                "Number of Positions or Pins": "1x2P",
+                "3D Model Transform": "417.322,299.21594,0,0,0,0,11.811,7.874,-137.795",
+                "3D Model Title": "CONN-TH_P5.00_KF301-5.0-2P",
+                "3D Model": "442de893d0fc4728b9e5c7abc29ccda5",
+                "Supplier": "LCSC",
+                "Datasheet": "https://item.szlcsc.com/datasheet/KF301-5.0-2P/481499.html",
+                "JLCPCB Part Class": "Extended Part",
+                "Supplier Footprint": "插件,P=5mm",
+                "Manufacturer Part": "KF301-5.0-2P",
+                "Manufacturer": "KEFA(科发)",
+                "Supplier Part": "C474881",
+                "LCSC Part Name": "1x2P 5mm 直插 排数:1 每排P数:2",
+                "Unique ID": "gge6",
+                "DeviceName": "KF301-5.0-2P",
+                "FootprintName": "CONN-TH_P5.00_KF301-5.0-2P"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "LOAD_A",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "LOAD_B",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        }
+    },
+    "designRule": {
+        "trackPhysics": {
+            "copperThickness1oz": {
+                "name": "copperThickness1oz",
+                "isDefault": true,
+                "unit": "mm",
+                "strokeValue": {
+                    "common": {
+                        "min": 0.127,
+                        "max": 2.54,
+                        "default": 0.254
+                    }
+                }
+            },
+            "copperThickness2oz": {
+                "name": "copperThickness2oz",
+                "isDefault": false,
+                "unit": "mm",
+                "strokeValue": {
+                    "common": {
+                        "min": 0.203,
+                        "max": 2.54,
+                        "default": 0.254
+                    }
+                }
+            }
+        },
+        "netRule": {
+            "5V": {
+                "net": "5V",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "GND": {
+                "net": "GND",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "LOAD_B": {
+                "net": "LOAD_B",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "LOAD_A": {
+                "net": "LOAD_A",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "LED_A": {
+                "net": "LED_A",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            }
+        }
+    },
+    "differentialPair": {},
+    "netClass": {},
+    "equalLengthNetGroup": {},
+    "differentialPairGroups": {}
+}

@@ -224,3 +224,9 @@ l6:
       summary: R1 由 5V 错接到负载侧 LOAD_A（跨隔离域错连）
       target: {designator: R1, from_net: 5V, to_net: LOAD_A}
       expected_layer: L2
+
+l7:
+  note: 模型预测值与 L2 .op 仿真值的比对容差（案例设定值）；仅在指定 --models 时使用。
+  tolerance_pct: 10
+  abs_floor_v: 0.05
+  abs_floor_a: 1.0e-4
