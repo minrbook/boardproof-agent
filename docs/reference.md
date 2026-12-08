@@ -22,7 +22,9 @@
 - `boardproof verify-pack <证据包目录>`：按 `artifact_manifest.json` 逐个比对目录内文件清单与 SHA-256，输出 `HASH_MISMATCH <path>`、`MISSING <path>`、`UNLISTED <path>`、`MANIFEST_ERROR <原因>`；全部一致输出 `OK` 且退出码 0，否则退出码 1。
 - 运行需要 `lceda-pro`（嘉立创EDA专业版 CLI），L2 需要 `ngspice`（CI 通过 `apt` 安装）；Python 依赖含 `pyyaml>=6`，L4 新增 `shapely>=2`、`networkx>=3`（均为 BSD-3）。
 
-## 复现环境（lceda-pro，Linux x64）
+## 复现环境
+
+### Linux x64
 
 从官方下载 `lceda-pro-linux-x64-4.1.124.zip`，校验 SHA-256 为 `61e4c913377856f3ef770a0bf5e2f252bf9e7cf6a4b42f79f6a58a8bd407c43f`（本项目实测值，官方未公布校验和），解压后把可执行文件软链到 `PATH`，例如：
 
@@ -34,6 +36,20 @@ lceda-pro doctor   # 返回 JSON 信封；`value.connected` 为 false 属正常�
 ```
 
 说明：不提供一键安装脚本；无图形界面的环境运行时 stderr 会出现 GPU 初始化报错，属已知现象，BoardProof 只解析 stdout 的 JSON。
+
+### Windows PowerShell
+
+确认 PowerShell 可调用 `python` 和 `ngspice`。运行整工程验证或重建时，将嘉立创 EDA 专业版 CLI 目录也加到 `PATH`。在仓库根目录运行。
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.venv\Scripts\boardproof.exe doctor
+.venv\Scripts\python.exe cases/rebuild.py case3 evidence_out/case3
+.venv\Scripts\boardproof.exe verify evidence_out/case3/case3_relay_isolation --spec cases/case3_relay_isolation/acceptance_spec.yaml
+```
+
+案例 1–3 的重建命令默认查找用户文档目录下的 `LCEDA-Pro/projects`。如果编辑器使用其他工程目录，请加 `--projects-dir "<编辑器工程目录>"`。历史 Bash 入口接受 `LCEDA_PROJECTS_DIR` 和 `LCEDA_BIN` 环境变量。
 
 ## 待定事项
 

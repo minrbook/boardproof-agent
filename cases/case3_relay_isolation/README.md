@@ -21,7 +21,7 @@
 
 - `scripts/01_create_schematic.js`：建工程、放置器件、按引脚画短线与网络标识；导出网表后按 `.enet` 的 `pinInfoMap` 解析，与脚本画线所用的同一份连接表严格比对，不一致或解析失败即报错。
 - `scripts/02_pcb.js`：放置封装并核对 14 个焊盘中心（≤0.5 mil），画板框与 18 段手工走线，跑 PCB DRC 并保存。
-- `rebuild.sh`：调用本机 `lceda-pro` 依次执行两个脚本并复制工程到输出目录；只关闭自己打开的会话，仅当服务由本脚本拉起时才停止服务。
+- [重建入口](../rebuild.py) 调用本机 `lceda-pro` 依次执行两个脚本，生成唯一的工程并复制到输出目录。
 - `acceptance_spec.yaml`：基础门限版（3A、3B 使用）。
 - `acceptance_spec_strict.yaml`：加严门限版（异常 C 使用），与基础版只差 L4 隔离门限。
 - 工程文件与器件手册 PDF 不入库。
@@ -45,10 +45,10 @@
 在仓库根目录运行。
 
 ```bash
-bash cases/case3_relay_isolation/rebuild.sh <输出目录>
-boardproof verify <输出目录>/case3_relay_isolation --spec cases/case3_relay_isolation/acceptance_spec.yaml               # 3A
-boardproof verify <输出目录>/case3_relay_isolation --spec cases/case3_relay_isolation/acceptance_spec.yaml --fix-plan    # 3B
-boardproof verify <输出目录>/case3_relay_isolation --spec cases/case3_relay_isolation/acceptance_spec_strict.yaml --fix-plan  # 异常 C
+python cases/rebuild.py case3 evidence_out/case3
+boardproof verify evidence_out/case3/case3_relay_isolation --spec cases/case3_relay_isolation/acceptance_spec.yaml               # 3A
+boardproof verify evidence_out/case3/case3_relay_isolation --spec cases/case3_relay_isolation/acceptance_spec.yaml --fix-plan    # 3B
+boardproof verify evidence_out/case3/case3_relay_isolation --spec cases/case3_relay_isolation/acceptance_spec_strict.yaml --fix-plan  # 异常 C
 boardproof verify-pack <证据包目录>
 ```
 

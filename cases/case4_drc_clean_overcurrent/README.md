@@ -19,7 +19,7 @@
 
 ## 从零复现
 
-在仓库根目录执行。按 [环境说明](../../docs/reference.md#复现环境lceda-prolinux-x64) 安装 BoardProof、`lceda-pro` 和 `ngspice`。EDA 客户端需能检索嘉立创系统库。本案例可用 Python 运行，无需 Bash。首次运行请使用全新的输出目录。
+在仓库根目录执行。按 [环境说明](../../docs/reference.md#复现环境) 安装 BoardProof、`lceda-pro` 和 `ngspice`。EDA 客户端需能检索嘉立创系统库。本案例可用 Python 运行，无需 Bash。首次运行请使用全新的输出目录。
 
 ```bash
 python cases/case4_drc_clean_overcurrent/eco.py demo evidence_out/case4-replay

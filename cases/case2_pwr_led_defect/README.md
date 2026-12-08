@@ -4,7 +4,7 @@
 
 本案例在案例 1 的 5V→3.3V 电源指示板上引入四处缺陷，并另外生成一份截断的工程文件。两个变体都用于验证 `boardproof verify` 是否给出 `BLOCKED`。
 
-工程文件不入库，由 `rebuild.sh` 在本地已登录可用的 `lceda-pro` 中重建。
+工程文件由 [重建入口](../rebuild.py) 调用本地已登录的 `lceda-pro` 生成。
 
 ## 电路与缺陷
 
@@ -23,13 +23,13 @@
 
 ### 变体 2：L1 失败闭合版（`case2_l1_error`）
 
-由 `rebuild.sh` 在重建主缺陷工程后复制工程，并将 `.eprj3` 文件截断为一半，使 L1 无法加载工程，验证失败闭合行为。
+重建主缺陷工程后，程序另存一个副本，将其中的 `.eprj3` 文件截断为一半，验证 L1 遇到工程加载失败时能否阻断放行。
 
 ## 文件说明
 
 本目录脚本均由案例 1 复制修改而来，所有针对案例 2 的改动均使用 `// [案例2 …]` 注释标出：
 
-- `rebuild.sh`：调用本地 `lceda-pro` 依次执行原理图与 PCB 脚本以重建主缺陷工程 `case2_pwr_led_defect`，并复制工程后将 `.eprj3` 截断为一半，额外生成 `case2_l1_error`。
+- [重建入口](../rebuild.py) 执行原理图与 PCB 脚本，生成主缺陷工程 `case2_pwr_led_defect` 和加载失败变体 `case2_l1_error`。
 - `acceptance_spec.yaml`：验收规格配置文件，包含 L2 仿真断言、L3 器件额定值（含 `C1` 立创 `C97885` / Murata `GRM188R60G106ME47D` 10µF 4V，手册以 Octopart 公开 PDF 链接引用，PDF 不入库）、电压组配置（仅声明一个电压组）及 L6 变异定义（`M1`–`M5`）。
 - `scripts/01_create_schematic.js`：原理图建模脚本，埋入缺陷 1b（`R1` 的 `Supplier Part` 置空并读回校验，非空则报错退出）、缺陷 2（`C1` 改为立创 `C97885`）与缺陷 3（`U1` 的 `GND` 引脚接到 `LED_A` 网络）。
 - `scripts/02_pcb.js`：PCB 建模与布线脚本，埋入缺陷 1a（自动布线后删除 `J1.1` 焊盘处的 `5V` 走线段）。
@@ -40,10 +40,10 @@
 
 ### 1. 重建工程
 
-在 `cases/case2_pwr_led_defect` 目录下执行，在指定输出目录生成主缺陷版 `case2_pwr_led_defect` 与 L1 失败闭合版 `case2_l1_error`：
+在仓库根目录运行。输出目录应为本次运行专用，程序将在里面放置两个工程副本。
 
 ```bash
-./rebuild.sh <输出目录>
+python cases/rebuild.py case2 evidence_out/case2
 ```
 
 ### 2. 运行验证
@@ -128,7 +128,7 @@ boardproof verify <输出目录>/case2_pwr_led_defect --spec cases/case2_pwr_led
 - **证据产出与校验**：主缺陷版与 L1 失败闭合版运行 `boardproof verify` 后，L8 均判 `PASS` 并产出证据包；对两者的证据包分别执行 `boardproof verify-pack <证据包目录>`，实测均返回 `OK`。清单校验用于发现证据包内容被改动，不能防止整体重新生成。
 - **灰区与未检说明**：主缺陷版中 `D1` 结温因手册缺 `Tjmax`/热阻记入灰区项，未检出不视为通过；L7 属非必需层，未运行。
 - **工程文件与手册不入库**：
-  - `.eprj3` 工程文件不入库（原因同案例 1），需通过 `rebuild.sh` 在本地已登录可用的 `lceda-pro` 中重建。
+  - `.eprj3` 工程文件通过本地已登录的 `lceda-pro` 重建。 [复现环境](../../docs/reference.md#复现环境)
   - 器件手册 PDF 不入库；`C1`（立创 `C97885`，Murata `GRM188R60G106ME47D`，10µF 4V）的额定值记录在 `acceptance_spec.yaml` 中，并附 Octopart 公开 PDF 手册链接。
 
 ## 未覆盖范围与说明

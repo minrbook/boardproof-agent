@@ -32,13 +32,13 @@ BoardProof 从嘉立创 EDA 工程采集网表、BOM 和 PCB，按项目的验�
 | 显式跳过模型评审 `--skip-llm` | 已实现（与 `--models` 互斥） |
 | 模型预测台账（L7，`--models` / `review`） | 已实现，逐项比较模型预测和仿真结果 |
 | Agent Skill（`skills/boardproof/`） | 已提供，并在真实 CLI Agent 会话中验证（[记录](docs/Agent-Skill-实测.md)） |
-| 演示视频 | 已完成录制与本地核验，见[录屏脚本](docs/参赛录屏脚本.md) |
+| 演示视频 | 可公开播放，见[成片](https://minrbook.github.io/boardproof-agent/demo/)与[录屏脚本](docs/参赛录屏脚本.md) |
 
 逐项对照见 [目标验收表](docs/目标验收表.md) 与 [参赛交付核对](docs/参赛交付核对.md)。
 
 ## 快速开始
 
-需要 Python 3.11+、[ngspice](https://ngspice.sourceforge.io/)，实际验证工程还需要嘉立创EDA专业版 CLI `lceda-pro`（安装方法见[复现环境](docs/reference.md#复现环境lceda-prolinux-x64)）。
+需要 Python 3.11+ 和可从命令行调用的 ngspice。整工程验证还需要嘉立创 EDA 专业版 CLI `lceda-pro`。 [ngspice 下载](https://ngspice.sourceforge.io/) · [Linux 和 Windows 复现环境](docs/reference.md#复现环境)
 
 ```bash
 git clone https://github.com/minrbook/boardproof-agent.git
@@ -48,6 +48,14 @@ pip install -e ".[dev]"
 pytest              # 不需要 lceda-pro
 boardproof doctor   # 探测 lceda-pro 与 ngspice，不可用则报 ENV_NOT_READY
 ```
+
+按 [Windows PowerShell 安装步骤](docs/reference.md#windows-powershell) 同样可以运行。只安装 Python 和 ngspice 时，可直接复算案例 5 的两项直流探针。
+
+```bash
+python cases/case5_linktovideo_rework/replay.py evidence_out/linktovideo-review
+```
+
+脚本通过 GitHub 读取固定版本的制造与修复资料。预期输出三行结果，分别是制造批次双 `FAIL`、修复前源码 `FAIL/PASS`、修复版双 `PASS`。 [案例 5 与离线运行方法](cases/case5_linktovideo_rework/README.md)
 
 验证一个工程：
 
@@ -113,13 +121,15 @@ boardproof review --netlist examples/netlists/case3_relay_isolation.enet \
 | 4 | [案例 2 · 多项缺陷与失败闭合](cases/case2_pwr_led_defect/README.md) | 展示电压越限、耐压、PCB DRC、BOM 和工程加载异常。 |
 | 5 | [案例 1 · 电源健康基线](cases/case1_pwr_led/README.md) | 验证正常工作点与缺少结温数据时的灰区处理。 |
 
-案例 1–3 的嘉立创 EDA 工程用对应脚本重建。
+案例 1–3 可从 Linux 或 Windows 重建。每次使用唯一的 EDA 工程名，将副本写入指定输出目录。
 
 ```bash
-bash cases/<案例目录>/rebuild.sh <输出目录>
+python cases/rebuild.py case1 evidence_out/case1
+python cases/rebuild.py case2 evidence_out/case2
+python cases/rebuild.py case3 evidence_out/case3
 ```
 
-| 案例 | 命令（在仓库根目录，先用各目录 `rebuild.sh <输出目录>` 重建工程） | 预期结论 | 2026-12-06 实测 |
+| 案例 | 命令（从仓库根目录执行，替换为对应案例输出目录） | 预期结论 | 2026-12-06 实测 |
 | --- | --- | --- | --- |
 | 案例 3A | `boardproof verify <输出目录>/case3_relay_isolation --spec cases/case3_relay_isolation/acceptance_spec.yaml` | `CONDITIONAL` | `CONDITIONAL` |
 | 案例 3B | 3A 加 `--fix-plan` | `HOLD_FOR_HUMAN_ECO` | `HOLD_FOR_HUMAN_ECO` |

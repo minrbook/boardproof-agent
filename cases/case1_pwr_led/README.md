@@ -21,7 +21,7 @@
 
 ## 目录内容
 
-- `rebuild.sh`：调用 `lceda-pro` 依次执行原理图与 PCB 建模脚本，并将生成的工程复制到 `out/`。
+- [重建入口](../rebuild.py) 调用 `lceda-pro` 执行原理图和 PCB 脚本，生成可供验证的工程副本。
 - `acceptance_spec.yaml`：L2 ngspice 仿真断言、L3 降额、L4 电气间隙/爬电、L5 走线 I²R 估算与 L6 变异自证配置文件（已入库），定义工况、断言区间、元件模型参数与超时时间（`ngspice_timeout_s` 取 `60` s），L3 各器件降额类别与手册额定值回落表（`l3.parts.<位号>.ratings`，附文档引用、URL 与位置，手册 PDF 不入库），L4 电压组与隔离对配置（`l4.groups` 与 `l4.pairs`；本案只声明一个电压组 `lv`，`pairs` 为空），L5 走线 I²R 估算配置（`l5.copper_thickness_mm` 两层均设为 `0.035 mm` 案例设定值，`l5.nets` 给出 4 个网络的电流与标称电压），以及 L6 变异自证配置（`l6.min_kill_rate` 设为 `1.0` 及 5 条变异定义）。
 - `scripts/01_create_schematic.js`：在编辑器默认工程目录下新建 `.eprj3` 工程 `case1_pwr_led`，放置 6 个器件、连线与网络标识，运行原理图 DRC，导出网表与 BOM。
 - `scripts/02_pcb.js`：在该工程中从原理图导入 PCB、按坐标摆放器件、画 1400×900 mil 板框、启动自动布线作业、运行 PCB DRC 并保存。
@@ -29,31 +29,24 @@
 
 ## 重建
 
-依赖：`lceda-pro`、`python3`。
-
-在仓库根目录执行：
+安装 BoardProof 与 `lceda-pro` 后，在仓库根目录运行。
 
 ```bash
-cases/case1_pwr_led/rebuild.sh
+python cases/rebuild.py case1
 ```
 
-可选传入输出目录参数：`cases/case1_pwr_led/rebuild.sh [OUT_DIR]`（默认为 `cases/case1_pwr_led/out`）。
+可传入输出目录，默认为 `cases/case1_pwr_led/out`。每次重建创建带唯一后缀的 EDA 工程，输出副本目录固定为 `case1_pwr_led`。复跑时指定新的输出目录。
 
 可用环境变量：
 
 - `LCEDA_BIN`：`lceda-pro` 可执行文件名或路径，默认 `lceda-pro`。
-- `LCEDA_PROJECTS_DIR`：编辑器默认工程目录，默认 `$HOME/LCEDA-Pro/projects`。
-
-注意事项：
-
-- 脚本重建前会删除 `$LCEDA_PROJECTS_DIR/case1_pwr_led`（`createProject` 在同名目录已存在时会生成带后缀的副本，必须先删除再新建）。
-- 脚本只关闭自己打开的 `lceda-pro` 会话，且仅在服务由本脚本拉起时才在退出时调用 `lceda-pro stop`（启动前已在运行的服务会保留不停止）。
+- `LCEDA_PROJECTS_DIR` 可指定编辑器工程目录，或在命令中使用 `--projects-dir`。 [复现环境](../../docs/reference.md#复现环境)
 
 ## 验证
 
 依赖：`lceda-pro`、`ngspice`（Python 依赖含 `pyyaml>=6`，L4 新增 `shapely>=2`、`networkx>=3`，均为 BSD-3）。
 
-工程重建完成后（`rebuild.sh` 结束时提示的下一步命令为 `boardproof verify "<OUT_DIR>/case1_pwr_led" --out "<OUT_DIR>/evidence" --spec "<脚本目录>/acceptance_spec.yaml"`），运行：
+重建完成后，使用命令末尾打印的路径验证工程。以下命令对应默认输出目录。
 
 ```bash
 boardproof verify cases/case1_pwr_led/out/case1_pwr_led --out cases/case1_pwr_led/out/evidence --spec cases/case1_pwr_led/acceptance_spec.yaml
@@ -67,7 +60,7 @@ boardproof verify-pack cases/case1_pwr_led/out/evidence/case1_pwr_led_<时间戳
 
 说明：
 
-- `--spec` 指定 L2 断言、L3 降额、L4 电气间隙/爬电、L5 走线 I²R 估算与 L6 变异自证配置文件 `acceptance_spec.yaml`；未传时默认取工程目录下同名文件，两者都没有则 L2 判层错误（阻断，失败闭合，L3、L4、L5、L6 亦判层错误）。`verify` 仅在本次运行启动了 `lceda-pro` 服务时执行 `lceda-pro stop`（与 `rebuild.sh` 一致）。
+- `--spec` 指定 L2 断言、L3 降额、L4 电气间隙/爬电、L5 走线 I²R 估算与 L6 变异自证配置文件 `acceptance_spec.yaml`。省略时读取工程目录里的同名文件。缺少规格时，L2–L6 报告层错误并阻断放行。
 - L2 仿真流程与模型：从 `lceda-pro` 导出的 `.enet`（JLCEDA 网表 JSON）自行转成 SPICE 网表；`R1`、`C1`、`C2` 用 ngspice 内置理想元件；`D1`（LED）用通用二极管模型（由 spec 给出 Vf 设定值与对应电流、N=2，按此反算 IS，不引用厂商数据，证据中标注 `generic`）；`U1` 用自写理想行为级 LDO 子电路，输出 = min(Vset, Vin − Vdropout)，不含限流、静态电流与动态响应，证据中标注 `ideal`；`J1` 由理想直流电压源代替。代码不内置任何阈值、容差、压差、工况默认值，全部来自 spec。
 - `U1` 压差来源：`1.30 V` 取自本板实际器件 `C2891839`（永裕泰 YONGYUTAI AMS1117-3.3）立创托管手册第 3 页电气特性表「壓差 Vdrop」`IOUT=1A` 最大值（<https://datasheet.lcsc.com/datasheet/pdf/ddbbc37dcbbbc36d3e2c52e5e7c691bd.pdf?productCode=C2891839>）。AMS 原厂手册同为 `1.3 V` 但工况是 `0.8 A`，仅作对照。手册 PDF 不入库。
 - 工况与断言：`acceptance_spec.yaml` 中 `Vin` 为 `4.75` / `5.0` / `5.25 V`，每点跑 `.op` 和 `1 ms` `.tran`（步长 `1 µs`，瞬态从 `.op` 工作点起跑，不含上电过程）；断言 `3V3` 网络在 `±5%` 内，并新增元件电流断言 `I_D1`（`{id, element, nominal_a, tolerance_pct, source}`，目前只支持 `diode_vf` 元件的二极管正向电流，取 ngspice `@d1[id]` 器件电流；本案设定 `D1` 电流 `1.3 mA ±20%`，标为「案例设定值」）；各断言的 `.op` 值、瞬态最小值、最大值均须在区间内，超出判 `FAIL`（阻断）。缺 spec 或 spec 缺字段、元件缺模型映射、网表导出失败、ngspice 不可用/超时（`ngspice_timeout_s` 取 `60` s）/非零退出、日志命中不收敛或奇异矩阵等特征、`.meas` 或 print 结果缺失均判层错误（阻断）。
