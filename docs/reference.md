@@ -39,7 +39,7 @@ lceda-pro doctor   # 返回 JSON 信封；`value.connected` 为 false 属正常�
 
 以下事项尚待拍板，代码中以 `TODO(待定)` 标注，当前不实现：
 
-- 原待定项（`--skip-llm` 结论上限、未给 `--models` 时第 7 层行为，Q17）**已定稿（2026-12-06）**：L7 多模型层默认非必需（不列入 `not_run`），默认模式下未给 `--models` 或使用 `--skip-llm` 均不阻止 `VERIFIED`（其余必需层 L1–L6、L8 全通过且无灰区项时可得 `VERIFIED`）；仅严格模式下 L7 为必需层，未执行或使用 `--skip-llm` 时列入 `not_run`、结论最高 `CONDITIONAL`（`--profile` 与严格模式已实现：`--profile strict` 且未给 `--models` 时 L7 列入 `not_run`、结论最高 `CONDITIONAL`；`--skip-llm` 参数尚未实现）。
+- 原待定项（`--skip-llm` 结论上限、未给 `--models` 时第 7 层行为，Q17）**已定稿（2026-12-06）**：L7 多模型层默认非必需（不列入 `not_run`），默认模式下未给 `--models` 或使用 `--skip-llm` 均不阻止 `VERIFIED`（其余必需层 L1–L6、L8 全通过且无灰区项时可得 `VERIFIED`）；仅严格模式下 L7 为必需层，未执行或使用 `--skip-llm` 时列入 `not_run`、结论最高 `CONDITIONAL`（`--profile strict` 且未给 `--models` 或使用 `--skip-llm` 时，L7 列入 `not_run`、结论最高 `CONDITIONAL`；默认模式下 `--skip-llm` 不阻止 `VERIFIED`，证据包 `layers.L7.skipped` 记录该选择）。
 - 命令退出码数值：**待定**（`doctor` 暂用 0 / 1，`verify` 暂用 0（`VERIFIED`）/ 1（其余放行结论）/ 2（`EVIDENCE_BUILD_ERROR`），`verify-pack` 为 0（`OK`）/ 1（校验失败））
 
 ## 八层证据

@@ -25,7 +25,7 @@ L6_LAYER_LABEL = "L6 变异击杀率"
 
 # 默认档位下 L1–L6、L8 均已实现，不再有未实现的必需层；L7 默认非必需。
 # --profile strict 时 L7 为必需层：未给 --models 即列入 not_run，结论最高 CONDITIONAL。
-# --skip-llm 参数尚未实现。
+# --skip-llm 明确跳过 L7：严格模式下列入 not_run。
 UNIMPLEMENTED_LAYERS: tuple[tuple[str, str], ...] = ()
 
 EVIDENCE_NOTE = (
@@ -233,7 +233,13 @@ def run_verify(
     fix_plan: bool = False,
     models: list[str] | None = None,
     profile: str | Path | None = None,
+    skip_llm: bool = False,
 ) -> tuple[Decision, Path]:
+    """执行完整验证流程并写出信任证据包，返回 (Decision, pack_path)。
+
+    ``skip_llm`` 表示用户明确跳过 L7：不运行模型；严格模式下列入 ``not_run``，
+    默认模式下 L7 仍为非必需，不影响结论。
+    """
     """执行完整验证流程并写出信任证据包，返回 (Decision, pack_path)。"""
     kind, project_path, root_dir = resolve_project(path)
     hash_target = project_path if kind == "eprj2" else root_dir
@@ -562,8 +568,20 @@ def run_verify(
             **l7_result.details,
         }
     elif strict_mode:
-        # 严格模式下 L7 为必需层：未给 --models 即列入 not_run，结论最高 CONDITIONAL。
-        l7_layer = {"status": "NOT_RUN", "required": True, "name": l7.LAYER_NAME}
+        # 严格模式下 L7 为必需层：未给 --models 或 --skip-llm 即列入 not_run，结论最高 CONDITIONAL。
+        l7_layer = {
+            "status": "NOT_RUN",
+            "required": True,
+            "name": l7.LAYER_NAME,
+            **({"skipped": True} if skip_llm else {}),
+        }
+    elif skip_llm:
+        l7_layer = {
+            "status": "NOT_RUN",
+            "required": False,
+            "name": l7.LAYER_NAME,
+            "skipped": True,
+        }
 
     not_run = [f"{code} {name}" for code, name in UNIMPLEMENTED_LAYERS]
     if strict_mode and not models:

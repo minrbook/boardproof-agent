@@ -8,6 +8,7 @@ from test_l4 import _make_two_pad_pcb, _write_spec as _write_l4_spec
 from test_verify_with_stub_lceda import install_stub_lceda, make_eprj2, make_raw
 
 from boardproof import l3, l4
+from boardproof.cli import main
 from boardproof.verify import run_verify
 
 
@@ -164,3 +165,36 @@ def test_resolve_profile_errors_are_explicit():
 def test_profile_yaml_roundtrip_sanity():
     doc = yaml.safe_load(Path(l3.profile_path("strict")).read_text(encoding="utf-8"))
     assert doc["boundary"] == "derated"
+
+
+def test_skip_llm_default_profile_is_optional(tmp_path, monkeypatch):
+    install_stub_lceda(tmp_path, monkeypatch, raw=make_raw())
+
+    decision, pack_path = run_verify(
+        make_eprj2(tmp_path), tmp_path / "out", skip_llm=True
+    )
+    layer = _pack(pack_path)["layers"]["L7"]
+
+    assert layer["status"] == "NOT_RUN"
+    assert layer["required"] is False
+    assert layer["skipped"] is True
+    assert all("L7" not in item for item in decision.not_run)
+
+
+def test_skip_llm_strict_profile_lists_l7_as_not_run(tmp_path, monkeypatch):
+    install_stub_lceda(tmp_path, monkeypatch, raw=make_raw())
+
+    decision, pack_path = run_verify(
+        make_eprj2(tmp_path), tmp_path / "out", profile="strict", skip_llm=True
+    )
+    layer = _pack(pack_path)["layers"]["L7"]
+
+    assert layer["required"] is True
+    assert layer["skipped"] is True
+    assert any(item.startswith("L7 ") for item in decision.not_run)
+
+
+def test_models_and_skip_llm_are_mutually_exclusive(tmp_path):
+    with pytest.raises(SystemExit) as exc:
+        main(["verify", str(tmp_path / "x.eprj2"), "--models", "a:b", "--skip-llm"])
+    assert exc.value.code == 2

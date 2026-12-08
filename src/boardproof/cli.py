@@ -165,11 +165,17 @@ def main(argv: list[str] | None = None) -> None:
         metavar="NAME|PATH",
         help=f"降额 profile：内置名（{'、'.join(l3.BUILTIN_PROFILES)}）或 YAML 路径，默认 {l3.DEFAULT_PROFILE}",
     )
-    verify_parser.add_argument(
+    l7_group = verify_parser.add_mutually_exclusive_group()
+    l7_group.add_argument(
         "--models",
         default=None,
         metavar="通道:模型,…",
         help="运行 L7 模型预测台账；通道取 claude/codex/bl/openai",
+    )
+    l7_group.add_argument(
+        "--skip-llm",
+        action="store_true",
+        help="明确跳过 L7 模型评审；严格模式下该层列入未执行，结论最高 CONDITIONAL",
     )
 
     review_parser = sub.add_parser(
@@ -193,6 +199,7 @@ def main(argv: list[str] | None = None) -> None:
                 spec_path=args.spec,
                 fix_plan=args.fix_plan,
                 profile=args.profile,
+                skip_llm=args.skip_llm,
                 **({"models": _split_models(args.models)} if args.models else {}),
             )
         except EvidenceBuildError as exc:
