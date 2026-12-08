@@ -7,3 +7,7 @@ Python 依赖列于 [pyproject.toml](pyproject.toml)。Python 依赖将限于与
 不会在本仓库中 vendoring 仿真引擎源码或预编译二进制，也不会纳入商业闭源资产、厂商加密模型或版权标准数值表。
 
 本项目主许可证为 Apache License 2.0，见根目录 [`LICENSE`](LICENSE)。
+
+## Link to Video 案例
+
+案例 5 用 Mark Dymek 的开源硬件 Link to Video 验证 BoardProof 的制造网表复算。上游硬件与文档采用 CERN-OHL-S-2.0。复现脚本按固定提交获取原始 KiCad 文件与 PCBWay 制造网表，并检查 SHA-256。BoardProof 仓库提供复算脚本、探针验收规格的生成逻辑和复算结果。 [上游许可证](https://github.com/danielboston38/linktovideo/blob/main/LICENSE.txt) · [OSHWA US002842](https://certification.oshwa.org/us002842.html) · [案例与固定版本](cases/case5_linktovideo_rework/README.md)

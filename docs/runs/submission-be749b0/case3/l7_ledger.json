@@ -1,0 +1,248 @@
+{
+  "netlist_sha256": "a327c89c902f2328f02939e08e1454ab4b4faeb9b1a475d109f18af5c3b006a5",
+  "spec_sha256": "87b868129d431f3b83028268bbdbad011f8e76eed9446c4b63d9a7be7462fe43",
+  "ngspice_version": "** ngspice-47 : Circuit level simulation program",
+  "l2_status": "PASS",
+  "l7_status": "WARN",
+  "conditionals": [
+    "[L7] codex:gpt-6.2-sol 提出 2 条仿真未裁决的疑点，需人工确认"
+  ],
+  "reasons": [],
+  "note": "codex:gpt-6.2-sol 15/15 相符",
+  "thresholds": {
+    "tolerance_pct": 10.0,
+    "abs_floor_v": 0.05,
+    "abs_floor_a": 0.0001
+  },
+  "prompt_sha256": "750b0cd15dd7dffedda6853802015a7444bc08420c2b8553a142f16ddc569017",
+  "models": [
+    {
+      "model": "codex:gpt-6.2-sol",
+      "reported_model": null,
+      "endpoint": null,
+      "reply": "{\n  \"predictions\": [\n    {\"id\": \"q1\", \"value\": 1.99558196},\n    {\"id\": \"q2\", \"value\": -4.498154e-11},\n    {\"id\": \"q3\", \"value\": 0.00275441804},\n    {\"id\": \"q4\", \"value\": 0.038},\n    {\"id\": \"q5\", \"value\": 0.00275441804},\n    {\"id\": \"q6\", \"value\": 2.0},\n    {\"id\": \"q7\", \"value\": -4.523155e-11},\n    {\"id\": \"q8\", \"value\": 0.003},\n    {\"id\": \"q9\", \"value\": 0.04},\n    {\"id\": \"q10\", \"value\": 0.003},\n    {\"id\": \"q11\", \"value\": 2.00407569},\n    {\"id\": \"q12\", \"value\": -4.548156e-11},\n    {\"id\": \"q13\", \"value\": 0.00324592431},\n    {\"id\": \"q14\", \"value\": 0.042},\n    {\"id\": \"q15\", \"value\": 0.00324592431}\n  ],\n  \"concerns\": [\n    \"D1 在正常供电时承受最高 5.25 V 的反向电压，需核对实物的反向耐压。若 D1 用于 K1 线圈续流，还需按断电瞬态核对其脉冲电流和能量额定值。\",\n    \"需依据实际继电器的规格确认 K1 在 4.75 V 下的吸合裕量。\"\n  ]\n}",
+      "reply_sha256": "2e0e70dc12baca9d137b31f3c4fc4079d514f62a46e0467bfb04a47b2a8bf719",
+      "status": "ANSWERED",
+      "matched": 15,
+      "sign_flipped": 0,
+      "mismatched": 0,
+      "unanswered": 0,
+      "concerns": [
+        "D1 在正常供电时承受最高 5.25 V 的反向电压，需核对实物的反向耐压。若 D1 用于 K1 线圈续流，还需按断电瞬态核对其脉冲电流和能量额定值。",
+        "需依据实际继电器的规格确认 K1 在 4.75 V 下的吸合裕量。"
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "q1",
+      "vin_v": 4.75,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 1.99561,
+      "answers": {
+        "codex:gpt-6.2-sol": {
+          "value": 1.99558196,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q2",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": -4.49815e-11,
+      "answers": {
+        "codex:gpt-6.2-sol": {
+          "value": -4.498154e-11,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q3",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "D2",
+      "simulated": 0.002755935,
+      "answers": {
+        "codex:gpt-6.2-sol": {
+          "value": 0.00275441804,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q4",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "K1",
+      "simulated": 0.038,
+      "answers": {
+        "codex:gpt-6.2-sol": {
+          "value": 0.038,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q5",
+      "vin_v": 4.75,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": 0.00275439,
+      "answers": {
+        "codex:gpt-6.2-sol": {
+          "value": 0.00275441804,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q6",
+      "vin_v": 5.0,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 2.000016,
+      "answers": {
+        "codex:gpt-6.2-sol": {
+          "value": 2.0,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q7",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": -4.52316e-11,
+      "answers": {
+        "codex:gpt-6.2-sol": {
+          "value": -4.523155e-11,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q8",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "D2",
+      "simulated": 0.003000987,
+      "answers": {
+        "codex:gpt-6.2-sol": {
+          "value": 0.003,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q9",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "K1",
+      "simulated": 0.04,
+      "answers": {
+        "codex:gpt-6.2-sol": {
+          "value": 0.04,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q10",
+      "vin_v": 5.0,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": 0.002999984,
+      "answers": {
+        "codex:gpt-6.2-sol": {
+          "value": 0.003,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q11",
+      "vin_v": 5.25,
+      "quantity": "voltage",
+      "target": "LED_A",
+      "simulated": 2.004085,
+      "answers": {
+        "codex:gpt-6.2-sol": {
+          "value": 2.00407569,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q12",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "D1",
+      "simulated": -4.54816e-11,
+      "answers": {
+        "codex:gpt-6.2-sol": {
+          "value": -4.548156e-11,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q13",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "D2",
+      "simulated": 0.003246567,
+      "answers": {
+        "codex:gpt-6.2-sol": {
+          "value": 0.00324592431,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q14",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "K1",
+      "simulated": 0.042,
+      "answers": {
+        "codex:gpt-6.2-sol": {
+          "value": 0.042,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    },
+    {
+      "id": "q15",
+      "vin_v": 5.25,
+      "quantity": "current",
+      "target": "R1",
+      "simulated": 0.0032459150000000003,
+      "answers": {
+        "codex:gpt-6.2-sol": {
+          "value": 0.00324592431,
+          "verdict": "MATCH"
+        }
+      },
+      "consensus": "ALL_MATCH"
+    }
+  ]
+}

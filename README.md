@@ -10,7 +10,7 @@ BoardProof 从嘉立创 EDA 工程采集网表、BOM 和 PCB，按项目的验�
 
 #嘉立创EDA AI生态热身赛
 
-[观看 3 分 57 秒演示](https://minrbook.github.io/boardproof-agent/demo/) · [从案例重跑](#测试案例)
+[观看 3 分 57 秒演示](https://minrbook.github.io/boardproof-agent/demo/) · [从案例重跑](#测试案例) · [参赛评审入口](docs/参赛交付核对.md)
 
 ## 解决什么问题
 
