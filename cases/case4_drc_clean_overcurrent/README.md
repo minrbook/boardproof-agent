@@ -43,7 +43,7 @@ boardproof verify evidence_out/case4/repaired --profile desktop --skip-llm --out
 python cases/case4_drc_clean_overcurrent/check.py "<before 下的证据包目录>" "<after 下的证据包目录>" evidence_out/case4/repaired.eco.json
 ```
 
-复验预期 `CONDITIONAL`，退出码为 `1`。对照脚本同时校验两包哈希、确认验收规格与 profile 相同、比较从两版工程导出的料号和网络，并逐一核对三组电压、电流与结论。各次 `verify` 输出末行给出证据包路径。评委可分别打开其中的 `TRUST_CERTIFICATE.html` 查看追溯证据，也可单独运行 `boardproof verify-pack <证据包目录>`。
+复验预期 `CONDITIONAL`，退出码为 `1`。对照脚本同时校验两包哈希、确认验收规格与 profile 相同、比较从两版工程导出的料号和网络，并逐一核对三组电压、电流与结论。各次 `verify` 输出末行给出证据包路径。可分别打开其中的 `TRUST_CERTIFICATE.html` 查看追溯证据，也可单独运行 `boardproof verify-pack <证据包目录>`。
 
 验收规格由重建脚本从案例 1 生成，保留其电压、电流和降额要求。L5 的走线估算使用 50 mA 的 LED 支路复核包络，输入侧与回流另计 10 mA 的稳压器静态电流裕量。前后共用同一份生成的规格。`--projects-dir` 可指定 EDA 实际工程目录。重建会在该目录下创建唯一命名的工程，并把待查工程复制到输出目录。
 

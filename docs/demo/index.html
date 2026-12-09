@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>BoardProof 板证｜让 AI 设计的板，值得信任</title>
-    <meta name="description" content="在打样前定位电气风险，受控换件后按同一规格复验。用嘉立创 EDA 工程实录和可复核证据演示。">
+    <title>BoardProof 板证｜AI 设计的板，通电后敢用吗？</title>
+    <meta name="description" content="用嘉立创 EDA 工程、ngspice 工况仿真、命令行输出和可校验报告，展示投板前的电气验收。">
     <link rel="icon" href="data:,">
     <style>
       :root {
@@ -41,19 +41,20 @@
   <body>
     <main>
       <p class="brand">BoardProof 板证</p>
-      <h1>让 AI 设计的板，值得信任</h1>
-      <video controls playsinline preload="metadata" poster="poster.jpg?v=cc103dcc3a5f" aria-label="BoardProof 参赛演示，片长 3 分 57 秒">
-        <source src="boardproof.mp4?v=cc103dcc3a5f" type="video/mp4">
-        <a href="boardproof.mp4?v=cc103dcc3a5f">下载演示视频</a>
+      <h1>AI 设计的板，通电后敢用吗？</h1>
+      <video controls playsinline preload="metadata" poster="poster.jpg?v=2cc414317553" aria-label="BoardProof 参赛演示，片长 3 分 57 秒">
+        <source src="boardproof.mp4?v=2cc414317553" type="video/mp4">
+        <a href="boardproof.mp4?v=2cc414317553">下载演示视频</a>
       </video>
       <nav class="chapters" aria-label="演示章节" hidden>
-        <button type="button" data-time="8">0:08 · 为什么选这块板</button>
-        <button type="button" data-time="23">0:23 · 板子与原理图</button>
-        <button type="button" data-time="72">1:12 · 为什么阻断</button>
-        <button type="button" data-time="110">1:50 · 修复后复验</button>
-        <button type="button" data-time="163">2:43 · 开源板制造复算</button>
+        <button type="button" data-time="24">0:24 · 指示灯电路</button>
+        <button type="button" data-time="37">0:37 · 输入工程与验收规格</button>
+        <button type="button" data-time="60">1:00 · 阻断输出</button>
+        <button type="button" data-time="119">1:59 · 换件后复验</button>
+        <button type="button" data-time="151">2:31 · 报告与签核</button>
+        <button type="button" data-time="177">2:57 · 制造网表复算</button>
       </nav>
-      <p>嘉立创 EDA 样板通过 ERC 和 DRC，D1 的仿真电流却达到 34.07 mA，验收上限是 1.56 mA。Agent 定位限流电阻，经批准在独立工程副本换件。三个工况同规格复验均降至约 1.30 mA，证书列出 D1 结温作为待签核项。</p>
+      <p>规则检查通过后，电路还需要按实际工况验收。成片展示从嘉立创 EDA 工程和项目规格输入，到 ngspice 仿真、过流阻断、受控换件、同规格复验和证据包校验。指示灯电流从 34.07 mA 降为约 1.30 mA，报告保留 D1 结温待签核。</p>
       <p>五个可运行案例从公开仓库获取。 <a href="https://github.com/minrbook/boardproof-agent#测试案例">源码与复现入口</a> · <a href="https://github.com/minrbook/boardproof-agent/blob/main/docs/参赛录屏脚本.md">演示文字稿</a></p>
       <p class="topic">#嘉立创EDA AI生态热身赛</p>
     </main>

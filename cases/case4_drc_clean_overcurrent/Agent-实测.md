@@ -24,4 +24,4 @@ Agent 启动目录只有 `.agents/skills/boardproof/SKILL.md`、`board/` 工程�
 
 先用案例 README 的 `eco.py build` 生成 `suspect/`，将整个目录复制为独立工作区下的 `board/`。将仓库的 `skills/boardproof/SKILL.md` 放到工作区 `.agents/skills/boardproof/SKILL.md`。确认工作区终端可运行 `boardproof doctor`。在一轮 Codex 会话输入第一段提示词，收到诊断后把 `eco.py`、`replace_r1.js` 和 `check.py` 放进该目录的 `case-tools/`，在同一会话发送第二段提示词。
 
-CLI 运行可用 `codex exec --model gpt-6.2-sol --skip-git-repo-check --json -` 从标准输入读取第一段。保存事件中的 `thread.started` 会话 ID，用 `codex exec resume <会话 ID> --json -` 输入第二段。Windows 本机的 `workspace-write` 环境未能通过 EDA 进程桥探测。成功实测在隔离出来的案例目录中以正常桌面用户权限调用本机 EDA，并用两回合提示词约束写入目标。评委也可直接运行案例的一键复验，不需要模型账户。
+CLI 运行可用 `codex exec --model gpt-6.2-sol --skip-git-repo-check --json -` 从标准输入读取第一段。保存事件中的 `thread.started` 会话 ID，用 `codex exec resume <会话 ID> --json -` 输入第二段。Windows 本机的 `workspace-write` 环境未能通过 EDA 进程桥探测。成功实测在隔离出来的案例目录中以正常桌面用户权限调用本机 EDA，并用两回合提示词约束写入目标。也可直接运行案例的一键复验，不需要模型账户。
