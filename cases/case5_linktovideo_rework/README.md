@@ -1,6 +1,6 @@
 # 案例 5｜Link to Video 制造网表与修复复算
 
-Link to Video 是 Mark Dymek 开源的 NES-001 电源与复合视频替换板，硬件许可为 CERN-OHL-S-2.0。V1 的 5 V 供电正常，复合视频链路失效。制造网表显示 Q1 发射极直连 +5 V。本案例用 2026-07-16 的 PCBWay 制造网表和公开修复文件，复核两处直流连接。 [OSHWA US002842](https://certification.oshwa.org/us002842.html) · [V1 故障与返修](https://github.com/danielboston38/linktovideo#q1-emitter-rework-v1-boards) · [修复提交](https://github.com/danielboston38/linktovideo/commit/185a5bbf74819cdd13ca8c086fb1af1fb74eacd9)
+Link to Video 是 Mark Dymek 开源的红白机 NES-001 射频模块替换板，硬件许可为 CERN-OHL-S-2.0。它给主机提供 5 V 电源，并把主机的复合视频信号送到电视。首版供电正常，制造网表却显示视频输出电路的 Q1 发射极误接 +5 V，视频节点被钳在电源电位，电视收不到正常画面。本案例用 2026-07-16 的 PCBWay 制造网表和公开修复文件，复核两处直流连接。 [OSHWA US002842](https://certification.oshwa.org/us002842.html) · [V1 故障与返修](https://github.com/danielboston38/linktovideo#q1-emitter-rework-v1-boards) · [修复提交](https://github.com/danielboston38/linktovideo/commit/185a5bbf74819cdd13ca8c086fb1af1fb74eacd9)
 
 ## 从三个历史版本复算
 
