@@ -10,7 +10,7 @@ BoardProof 在打样前发现规则检查之外的电气风险。它从嘉立创
 
 #嘉立创EDA AI生态热身赛
 
-[观看 3 分 57 秒演示](https://minrbook.github.io/boardproof-agent/demo/) · [从案例重跑](#测试案例) · [参赛评审入口](docs/参赛交付核对.md)
+[观看参赛演示（B 站）](https://www.bilibili.com/video/BV1dVCizHEPe/) · [从案例重跑](#测试案例) · [参赛评审入口](docs/参赛交付核对.md)
 
 ## 解决什么问题
 
@@ -32,7 +32,7 @@ BoardProof 在打样前发现规则检查之外的电气风险。它从嘉立创
 | 显式跳过模型评审 `--skip-llm` | 已实现（与 `--models` 互斥） |
 | 模型预测台账（L7，`--models` / `review`） | 已实现，逐项比较模型预测和仿真结果 |
 | Agent Skill（`skills/boardproof/`） | 已提供，并在真实 CLI Agent 会话中验证（[记录](docs/Agent-Skill-实测.md)） |
-| 演示视频 | 可公开播放，见[成片](https://minrbook.github.io/boardproof-agent/demo/)与[录屏脚本](docs/参赛录屏脚本.md) |
+| 演示视频 | 已完成。[B 站成片](https://www.bilibili.com/video/BV1dVCizHEPe/) · [GitHub 播放页](https://minrbook.github.io/boardproof-agent/demo/) · [录屏脚本](docs/参赛录屏脚本.md) |
 
 逐项对照见 [目标验收表](docs/目标验收表.md) 与 [参赛交付核对](docs/参赛交付核对.md)。
 
