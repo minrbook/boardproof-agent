@@ -109,7 +109,7 @@ CLI 输出示例：
 ```text
 CONDITIONAL
 灰区项：
-- [L3] D1 结温未检：器件手册未给出 Tjmax/热阻（缺 tj_max_c、theta_ja_c_per_w），待补充参数后复核
+- [L3] D1 结温未检：器件手册未给出 Tjmax/热阻（缺 tj_max_c、theta_ja_c_per_w），不编造数值，也不视为通过
 证据包：<OUT>/evidence/case1_pwr_led_<时间戳>/trust_evidence_pack.json
 ```
 
@@ -120,7 +120,7 @@ CONDITIONAL
   "blocking_reasons": [],
   "human_eco": [],
   "conditionals": [
-    "[L3] D1 结温未检：器件手册未给出 Tjmax/热阻（缺 tj_max_c、theta_ja_c_per_w），待补充参数后复核"
+    "[L3] D1 结温未检：器件手册未给出 Tjmax/热阻（缺 tj_max_c、theta_ja_c_per_w），不编造数值，也不视为通过"
   ],
   "not_run": []
 }

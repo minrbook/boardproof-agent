@@ -13,7 +13,7 @@
     "blocking_reasons": [],
     "human_eco": [],
     "conditionals": [
-      "[L3] D1 结温未检：器件手册未给出 Tjmax/热阻（缺 tj_max_c、theta_ja_c_per_w），待补充参数后复核"
+      "[L3] D1 结温未检：器件手册未给出 Tjmax/热阻（缺 tj_max_c、theta_ja_c_per_w），不编造数值，也不视为通过"
     ],
     "not_run": []
   }
