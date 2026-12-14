@@ -11,6 +11,7 @@ import uuid
 
 from boardproof import lceda
 from case4_drc_clean_overcurrent.eco import session, write_log
+from jsinline import load_script
 
 
 CASES = {"case1": "case1_pwr_led", "case2": "case2_pwr_led_defect", "case3": "case3_relay_isolation"}
@@ -45,7 +46,7 @@ def rebuild(case: str, out: Path, projects: Path) -> None:
 
     scripts = CASES_DIR / project_name / "scripts"
     name = f"{project_name}_{uuid.uuid4().hex[:10]}"
-    source = (scripts / "01_create_schematic.js").read_text(encoding="utf-8")
+    source = load_script(scripts / "01_create_schematic.js")
     declaration = f"const PROJECT_NAME = '{project_name}';"
     if source.count(declaration) != 1:
         raise RuntimeError(f"找不到唯一工程名声明：{scripts / '01_create_schematic.js'}")

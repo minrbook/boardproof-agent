@@ -426,193 +426,7 @@ function computeOutwardDirection(pin, compPins, compBodyBBox, allPins, stubLen, 
   };
 }
 
-function buildExpectedNets(pinNets) {
-  const expected = {};
-  for (const [des, pins] of Object.entries(pinNets)) {
-    for (const [pinNum, netName] of Object.entries(pins)) {
-      if (!expected[netName]) expected[netName] = [];
-      expected[netName].push(`${des}.${pinNum}`);
-    }
-  }
-  for (const netName of Object.keys(expected)) {
-    expected[netName].sort();
-  }
-  return expected;
-}
-
-function parseNetlistSummary(fileName, fileSize, netlistText) {
-  const text = typeof netlistText === 'string' ? netlistText : String(netlistText ?? '');
-  const summary = {
-    fileName: fileName || null,
-    size: typeof fileSize === 'number' ? fileSize : text.length,
-    parsed: false,
-  };
-
-  let parsedJson = null;
-  try {
-    parsedJson = JSON.parse(text);
-  } catch (e) {
-    summary.parseError = `Invalid JSON: ${errToObj(e).message}`;
-    summary.preview = text.slice(0, 2000);
-    return summary;
-  }
-
-  if (!parsedJson || typeof parsedJson !== 'object' || Array.isArray(parsedJson)) {
-    summary.parseError = 'Unsupported .enet format: top-level JSON must be an object';
-    summary.preview = text.slice(0, 2000);
-    return summary;
-  }
-
-  summary.topKeys = Object.keys(parsedJson).slice(0, 30);
-
-  const components = parsedJson.components;
-  if (!components || typeof components !== 'object' || Array.isArray(components)) {
-    summary.parseError = 'Unsupported .enet format: missing object field "components"';
-    summary.preview = text.slice(0, 2000);
-    return summary;
-  }
-
-  const compEntries = Object.entries(components);
-  if (compEntries.length === 0) {
-    summary.parseError = 'Unsupported .enet format: "components" is empty';
-    summary.preview = text.slice(0, 2000);
-    return summary;
-  }
-
-  const netMap = {};
-  const parseErrors = [];
-  const addNetPin = (netName, pinRef) => {
-    const cleanNet = String(netName || '').trim();
-    if (!cleanNet) return;
-    if (!netMap[cleanNet]) netMap[cleanNet] = [];
-    if (!netMap[cleanNet].includes(pinRef)) netMap[cleanNet].push(pinRef);
-  };
-
-  for (const [compKey, comp] of compEntries) {
-    if (!comp || typeof comp !== 'object' || Array.isArray(comp)) {
-      parseErrors.push(`Component "${compKey}" is not an object`);
-      continue;
-    }
-    const props = comp.props;
-    if (!props || typeof props !== 'object' || Array.isArray(props)) {
-      parseErrors.push(`Component "${compKey}" missing object field "props"`);
-      continue;
-    }
-    const des = typeof props.Designator === 'string' ? props.Designator.trim() : '';
-    if (!des) {
-      parseErrors.push(`Component "${compKey}" missing non-empty props.Designator`);
-      continue;
-    }
-    const pinInfoMap = comp.pinInfoMap;
-    if (!pinInfoMap || typeof pinInfoMap !== 'object' || Array.isArray(pinInfoMap)) {
-      parseErrors.push(`Component "${des}" (${compKey}) missing object field "pinInfoMap"`);
-      continue;
-    }
-
-    for (const [pk, info] of Object.entries(pinInfoMap)) {
-      if (!info || typeof info !== 'object' || Array.isArray(info)) {
-        parseErrors.push(`Component "${des}" (${compKey}) pinInfoMap["${pk}"] is not an object`);
-        continue;
-      }
-      const rawNum = info.number;
-      const pinNum =
-        typeof rawNum === 'string' || (typeof rawNum === 'number' && Number.isFinite(rawNum))
-          ? String(rawNum).trim()
-          : '';
-      if (!pinNum) {
-        parseErrors.push(
-          `Component "${des}" (${compKey}) pinInfoMap["${pk}"] missing non-empty info.number`
-        );
-        continue;
-      }
-      if (info.net !== undefined && info.net !== null && typeof info.net !== 'string') {
-        parseErrors.push(
-          `Component "${des}" (${compKey}) pin "${pinNum}" has non-string info.net`
-        );
-        continue;
-      }
-      if (typeof info.net === 'string' && info.net.trim()) {
-        addNetPin(info.net, `${des}.${pinNum}`);
-      }
-    }
-  }
-
-  if (parseErrors.length > 0) {
-    summary.parsed = false;
-    summary.parseError = parseErrors.join('; ');
-    summary.parseErrors = parseErrors;
-    summary.preview = text.slice(0, 2000);
-    return summary;
-  }
-
-  const netNames = Object.keys(netMap).sort();
-  if (netNames.length > 0) {
-    const sortedNets = {};
-    for (const k of netNames) {
-      sortedNets[k] = netMap[k].sort();
-    }
-    summary.parsed = true;
-    summary.nets = sortedNets;
-  } else {
-    summary.parsed = false;
-    summary.parseError = 'No connected nets extracted from components.*.pinInfoMap';
-    summary.preview = text.slice(0, 2000);
-  }
-  return summary;
-}
-
-function verifyNetlistSummary(summary, expectedNets) {
-  const expectedNames = Object.keys(expectedNets).sort();
-  if (!summary || !summary.parsed || !summary.nets || typeof summary.nets !== 'object') {
-    return {
-      ok: false,
-      reason: 'netlist_not_parsed',
-      expectedNets,
-      actualNetNames: [],
-      missingNets: expectedNames,
-      extraNets: [],
-      perNet: {},
-    };
-  }
-
-  const actualNets = summary.nets;
-  const actualNames = Object.keys(actualNets).sort();
-  const missingNets = expectedNames.filter(
-    (n) => !Object.prototype.hasOwnProperty.call(actualNets, n)
-  );
-  const extraNets = actualNames.filter(
-    (n) => !Object.prototype.hasOwnProperty.call(expectedNets, n)
-  );
-
-  const perNet = {};
-  let allNetsMatch = true;
-  for (const netName of expectedNames) {
-    const expected = [...expectedNets[netName]].sort();
-    const actual = Array.isArray(actualNets[netName])
-      ? Array.from(new Set(actualNets[netName].map((s) => String(s).trim()))).sort()
-      : [];
-    const missingMembers = expected.filter((m) => !actual.includes(m));
-    const extraMembers = actual.filter((m) => !expected.includes(m));
-    const exactMatch = missingMembers.length === 0 && extraMembers.length === 0;
-    if (!exactMatch) allNetsMatch = false;
-    perNet[netName] = {
-      exactMatch,
-      expected,
-      actual,
-      missingMembers,
-      extraMembers,
-    };
-  }
-
-  return {
-    ok: missingNets.length === 0 && extraNets.length === 0 && allNetsMatch,
-    expectedNets,
-    actualNetNames: actualNames,
-    missingNets,
-    extraNets,
-    perNet,
-  };
-}
+// @include ../../_shared/netlist_check.js
 
 // =========================================================================
 // Case 3 Circuit Tables (实测探底引脚号与 A4 图框坐标 x 0..1170, y 0..825)
@@ -649,7 +463,6 @@ const EXPECTED_PIN_NAMES = {
   D2: { '1': 'A', '2': 'K' },
 };
 
-const EXPECTED_NETS = buildExpectedNets(PIN_NETS);
 const DESIGNATORS = Object.keys(PLACEMENT_SCH);
 
 try {
@@ -1553,13 +1366,18 @@ try {
     addError('schDrc', 'sch_Drc.check failed', eo);
   }
 
-  // Export Netlist (JLCEDA JSON) and strictly verify all 5 expected nets & pin connections
+  // Export Netlist (JLCEDA JSON) and strictly verify against runtime-derived design-intent netlist
+  const { expectedNets, derivationErrors } = buildExpectedNetsFromTasks(stubTasks, []);
   try {
     const netlistFile = await eda.sch_ManufactureData.getNetlistFile('case3', 'JLCEDA');
     if (netlistFile) {
       const netlistText = await netlistFile.text();
       result.netlistSummary = parseNetlistSummary(netlistFile.name, netlistFile.size, netlistText);
-      const netlistVerification = verifyNetlistSummary(result.netlistSummary, EXPECTED_NETS);
+      const netlistVerification = verifyNetlistSummary(
+        result.netlistSummary,
+        expectedNets,
+        derivationErrors
+      );
       result.netlistSummary.verification = netlistVerification;
 
       addStep('getNetlistFile', {
@@ -1568,12 +1386,19 @@ try {
         size: netlistFile.size,
         parsed: result.netlistSummary.parsed,
         netCount: result.netlistSummary.nets ? Object.keys(result.netlistSummary.nets).length : 0,
+        parseError: result.netlistSummary.parseError || undefined,
       });
       addStep('verifyNetlist', netlistVerification);
-      if (!netlistVerification.ok) {
+      if (!result.netlistSummary.parsed) {
         addError(
           'verifyNetlist',
-          'Exported netlist does not strictly match expected 5 nets and pin member sets',
+          `Failed to parse exported netlist: ${result.netlistSummary.parseError || 'unknown reason'}`,
+          netlistVerification
+        );
+      } else if (!netlistVerification.ok) {
+        addError(
+          'verifyNetlist',
+          'Exported netlist does not strictly match derived design-intent nets and pin member sets',
           netlistVerification
         );
       }

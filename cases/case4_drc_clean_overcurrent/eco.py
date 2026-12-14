@@ -6,12 +6,19 @@ import json
 import os
 from pathlib import Path
 import shutil
+import sys
 import tempfile
 import uuid
 
 import yaml
 
 from boardproof.lceda import run_json
+
+CASES_DIR = Path(__file__).resolve().parents[1]
+if str(CASES_DIR) not in sys.path:
+    sys.path.insert(0, str(CASES_DIR))
+
+from jsinline import load_script
 
 
 CASE = Path(__file__).resolve().parent
@@ -57,7 +64,7 @@ def write_spec(path):
 def build(out, projects_dir):
     out.mkdir(parents=True)
     name = "boardproof_case4_" + uuid.uuid4().hex[:10]
-    source = (BASE_SCRIPTS / "01_create_schematic.js").read_text(encoding="utf-8")
+    source = load_script(BASE_SCRIPTS / "01_create_schematic.js")
     declaration = "const PROJECT_NAME = 'case1_pwr_led';"
     if source.count(declaration) != 1 or source.count("'C21190'") != 2:
         raise RuntimeError("案例 1 的工程名或 R1 声明已变更")
