@@ -19,7 +19,7 @@
 
 ## 文件
 
-- `scripts/01_create_schematic.js`：建工程、放置器件、按引脚画短线与网络标识；导出网表后按 `.enet` 的 `pinInfoMap` 解析，与脚本画线所用的同一份连接表严格比对，不一致或解析失败即报错。
+- `scripts/01_create_schematic.js`：建工程、放置器件、按引脚画短线与网络标识；导出网表后按 `.enet` 的 `pinInfoMap` 解析，与由实际画线任务推导出的期望网表严格比对（推导与比对函数和案例 1、2 共用 `cases/_shared/netlist_check.js`，重建时由 `cases/jsinline.py` 内联），不一致、推导出错或解析失败即报错，重建脚本在自检未通过时直接失败。
 - `scripts/02_pcb.js`：放置封装并核对 14 个焊盘中心（≤0.5 mil），画板框与 18 段手工走线，跑 PCB DRC 并保存。
 - [重建入口](../rebuild.py) 调用本机 `lceda-pro` 依次执行两个脚本，生成唯一的工程并复制到输出目录。
 - `acceptance_spec.yaml`：基础门限版（3A、3B 使用）。

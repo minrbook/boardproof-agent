@@ -18,7 +18,36 @@ CASES = {"case1": "case1_pwr_led", "case2": "case2_pwr_led_defect", "case3": "ca
 CASES_DIR = Path(__file__).resolve().parent
 
 
-def run_step(session_id: str, script: Path, log: Path) -> None:
+def require_netlist_self_check(value: dict, step: str = "01_create_schematic") -> None:
+    if not isinstance(value, dict):
+        raise RuntimeError(f"{step} 返回值无效（需为 dict）")
+    summary = value.get("netlistSummary")
+    if not isinstance(summary, dict):
+        raise RuntimeError(f"{step} 缺少有效的 netlistSummary（需为 dict）")
+    if summary.get("parsed") is not True:
+        raise RuntimeError(f"{step} 的 netlistSummary.parsed 不为 True")
+    verification = summary.get("verification")
+    if not isinstance(verification, dict):
+        raise RuntimeError(f"{step} 缺少有效的 netlistSummary.verification（需为 dict）")
+    if verification.get("ok") is not True:
+        raise RuntimeError(f"{step} 的 netlistSummary.verification.ok 不为 True")
+    if verification.get("reason") is not None:
+        raise RuntimeError(f"{step} 的 netlistSummary.verification.reason 非空：{verification.get('reason')!r}")
+    derivation_errors = verification.get("derivationErrors")
+    if not isinstance(derivation_errors, list) or derivation_errors:
+        raise RuntimeError(f"{step} 的 netlistSummary.verification.derivationErrors 必须为空列表")
+    expected_nets = verification.get("expectedNets")
+    if not isinstance(expected_nets, dict) or not expected_nets:
+        raise RuntimeError(f"{step} 的 netlistSummary.verification.expectedNets 必须为非空 dict")
+    missing_nets = verification.get("missingNets")
+    if not isinstance(missing_nets, list) or missing_nets:
+        raise RuntimeError(f"{step} 的 netlistSummary.verification.missingNets 必须为空列表")
+    extra_nets = verification.get("extraNets")
+    if not isinstance(extra_nets, list) or extra_nets:
+        raise RuntimeError(f"{step} 的 netlistSummary.verification.extraNets 必须为空列表")
+
+
+def run_step(session_id: str, script: Path, log: Path) -> dict:
     response = lceda.run_json(
         ("invoke", "--session", session_id, "--timeout", "300000", "--code-file", str(script)),
         timeout=330,
@@ -29,6 +58,7 @@ def run_step(session_id: str, script: Path, log: Path) -> None:
     value = response.get("value")
     if response.get("ok") is not True or not isinstance(value, dict) or value.get("errors") != []:
         raise RuntimeError(f"EDA 步骤失败，详见 {log}")
+    return value
 
 
 def rebuild(case: str, out: Path, projects: Path) -> None:
@@ -54,7 +84,8 @@ def rebuild(case: str, out: Path, projects: Path) -> None:
         schematic = Path(directory) / "create.js"
         schematic.write_text(source.replace(declaration, f"const PROJECT_NAME = '{name}';"), encoding="utf-8")
         with session() as session_id:
-            run_step(session_id, schematic, out / "01_schematic.json")
+            schematic_value = run_step(session_id, schematic, out / "01_schematic.json")
+        require_netlist_self_check(schematic_value)
 
     project = projects / name / f"{name}.eprj3"
     if not project.is_file():

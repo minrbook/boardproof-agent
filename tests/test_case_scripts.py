@@ -174,3 +174,61 @@ console.log(JSON.stringify({ okRes, mismatchRes, emptyRes, invalidRes, unparsedR
 
     assert data["unparsedRes"]["ok"] is False
     assert data["unparsedRes"]["reason"] == "netlist_not_parsed"
+
+
+def _valid_schematic_value() -> dict:
+    return {
+        "errors": [],
+        "netlistSummary": {
+            "parsed": True,
+            "verification": {
+                "ok": True,
+                "reason": None,
+                "derivationErrors": [],
+                "expectedNets": {"5V": ["J1.1", "R1.1"], "GND": ["J1.2", "D1.2"]},
+                "missingNets": [],
+                "extraNets": [],
+            },
+        },
+    }
+
+
+def test_require_netlist_self_check_accepts_valid_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.syspath_prepend(str(CASES_DIR))
+    rebuild_mod = importlib.import_module("rebuild")
+
+    rebuild_mod.require_netlist_self_check(_valid_schematic_value())
+
+    without_reason = _valid_schematic_value()
+    del without_reason["netlistSummary"]["verification"]["reason"]
+    rebuild_mod.require_netlist_self_check(without_reason)
+
+
+@pytest.mark.parametrize(
+    ("case_name", "mutator"),
+    [
+        ("missing_netlist_summary", lambda v: v.pop("netlistSummary")),
+        ("parsed_false", lambda v: v["netlistSummary"].__setitem__("parsed", False)),
+        ("missing_verification", lambda v: v["netlistSummary"].pop("verification")),
+        ("ok_false", lambda v: v["netlistSummary"]["verification"].__setitem__("ok", False)),
+        ("reason_non_empty", lambda v: v["netlistSummary"]["verification"].__setitem__("reason", "netlist_mismatch")),
+        (
+            "derivation_errors_non_empty",
+            lambda v: v["netlistSummary"]["verification"].__setitem__("derivationErrors", ["missing pin"]),
+        ),
+        ("expected_nets_empty", lambda v: v["netlistSummary"]["verification"].__setitem__("expectedNets", {})),
+        ("missing_nets_non_empty", lambda v: v["netlistSummary"]["verification"].__setitem__("missingNets", ["GND"])),
+        ("extra_nets_non_empty", lambda v: v["netlistSummary"]["verification"].__setitem__("extraNets", ["N1"])),
+    ],
+    ids=lambda x: x if isinstance(x, str) else None,
+)
+def test_require_netlist_self_check_rejects_invalid_value(
+    monkeypatch: pytest.MonkeyPatch, case_name: str, mutator
+) -> None:
+    monkeypatch.syspath_prepend(str(CASES_DIR))
+    rebuild_mod = importlib.import_module("rebuild")
+
+    value = _valid_schematic_value()
+    mutator(value)
+    with pytest.raises(RuntimeError):
+        rebuild_mod.require_netlist_self_check(value)

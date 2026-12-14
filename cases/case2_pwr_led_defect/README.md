@@ -32,6 +32,7 @@
 - [重建入口](../rebuild.py) 执行原理图与 PCB 脚本，生成主缺陷工程 `case2_pwr_led_defect` 和加载失败变体 `case2_l1_error`。
 - `acceptance_spec.yaml`：验收规格配置文件，包含 L2 仿真断言、L3 器件额定值（含 `C1` 立创 `C97885` / Murata `GRM188R60G106ME47D` 10µF 4V，手册以 Octopart 公开 PDF 链接引用，PDF 不入库）、电压组配置（仅声明一个电压组）及 L6 变异定义（`M1`–`M5`）。
 - `scripts/01_create_schematic.js`：原理图建模脚本，埋入缺陷 1b（`R1` 的 `Supplier Part` 置空并读回校验，非空则报错退出）、缺陷 2（`C1` 改为立创 `C97885`）与缺陷 3（`U1` 的 `GND` 引脚接到 `LED_A` 网络）。
+- `../_shared/netlist_check.js`：三个案例共用的网表解析、期望网表推导（由画线任务得到）与严格比对函数，重建时由 `../jsinline.py` 内联进脚本；自检未通过时重建失败。
 - `scripts/02_pcb.js`：PCB 建模与布线脚本，埋入缺陷 1a（自动布线后删除 `J1.1` 焊盘处的 `5V` 走线段）。
 
 ## 复现步骤

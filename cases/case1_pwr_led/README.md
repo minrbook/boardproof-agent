@@ -24,6 +24,7 @@
 - [重建入口](../rebuild.py) 调用 `lceda-pro` 执行原理图和 PCB 脚本，生成可供验证的工程副本。
 - `acceptance_spec.yaml`：L2 ngspice 仿真断言、L3 降额、L4 电气间隙/爬电、L5 走线 I²R 估算与 L6 变异自证配置文件（已入库），定义工况、断言区间、元件模型参数与超时时间（`ngspice_timeout_s` 取 `60` s），L3 各器件降额类别与手册额定值回落表（`l3.parts.<位号>.ratings`，附文档引用、URL 与位置，手册 PDF 不入库），L4 电压组与隔离对配置（`l4.groups` 与 `l4.pairs`；本案只声明一个电压组 `lv`，`pairs` 为空），L5 走线 I²R 估算配置（`l5.copper_thickness_mm` 两层均设为 `0.035 mm` 案例设定值，`l5.nets` 给出 4 个网络的电流与标称电压），以及 L6 变异自证配置（`l6.min_kill_rate` 设为 `1.0` 及 5 条变异定义）。
 - `scripts/01_create_schematic.js`：在编辑器默认工程目录下新建 `.eprj3` 工程 `case1_pwr_led`，放置 6 个器件、连线与网络标识，运行原理图 DRC，导出网表与 BOM。
+- `../_shared/netlist_check.js`：三个案例共用的网表解析、期望网表推导（由画线任务得到）与严格比对函数，重建时由 `../jsinline.py` 内联进脚本；自检未通过时重建失败。
 - `scripts/02_pcb.js`：在该工程中从原理图导入 PCB、按坐标摆放器件、画 1400×900 mil 板框、启动自动布线作业、运行 PCB DRC 并保存。
 - `out/`：运行期目录，存放重建工程、步骤 JSON/日志与 `verify` 证据包，不入库。
 
